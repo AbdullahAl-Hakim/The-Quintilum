@@ -712,56 +712,33 @@ export class HorrorGameEngine {
         g.add(stepMesh, riser, nosing);
       }
 
-      // 6. Sleek School Center Metal Railing (open sightlines — NO giant blocking wall!)
+      // 6. Full-Height Center Dividing Wall (Enclosed School/Hospital Fire Stairwell — hides opposite floor completely!)
+      const centerWall = new THREE.Mesh(new THREE.BoxGeometry(5.85, 7.4, 0.22), shaftWallMat);
+      centerWall.position.set(2.92, -0.05, 0);
+      g.add(centerWall);
+
+      // Sloped ceiling soffit above Flight 2 so Lower Flight forms a clean enclosed tunnel flush with lower floor's ceiling!
       const railLen = Math.hypot(runTotal, 1.75);
       const slopeAng = Math.atan2(1.75, runTotal);
-      // Flight 1 center handrail + vertical balusters
+      const soffit2 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.35, 0.22, flightW + 0.2), shaftCeilMat);
+      soffit2.rotation.z = slopeAng;
+      soffit2.position.set(3.6, -2.62 + 2.85, 0.92);
+      const lowerDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.2), shaftCeilMat);
+      lowerDoorCeiling.position.set(0.75, 0.0, 0.92);
+      g.add(soffit2, lowerDoorCeiling);
+
+      // Sloped wall-mounted steel handrails along both walls of Flight 1 & Flight 2
       const rail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 6), railMat);
       rail1.rotation.z = Math.PI / 2 - slopeAng;
-      rail1.position.set(3.6, -0.88 + 0.92, -0.07);
-      // Flight 2 center handrail + vertical balusters
+      rail1.position.set(3.6, -0.88 + 0.92, -0.18);
       const rail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 6), railMat);
       rail2.rotation.z = Math.PI / 2 + slopeAng;
-      rail2.position.set(3.6, -2.62 + 0.92, 0.07);
-      g.add(rail1, rail2);
-
-      for (let p = 0; p <= 5; p++) {
-        const px = 1.4 + (p / 5) * runTotal;
-        const y1 = -1.75 * (p / 5);
-        const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.95, 6), railMat);
-        post1.position.set(px, y1 + 0.47, -0.07);
-        const y2 = -1.75 - 1.75 * (1 - p / 5);
-        const post2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.95, 6), railMat);
-        post2.position.set(px, y2 + 0.47, 0.07);
-        g.add(post1, post2);
-      }
-
-      // Upper balcony safety guardrail on right side (transverse across Z at lx=0.08 + longitudinal along lz=0.08!)
-      const guardBarX = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.38, 6), railMat);
-      guardBarX.rotation.z = Math.PI / 2;
-      guardBarX.position.set(0.75, 0.92, 0.08);
-      const guardMidX = guardBarX.clone();
-      guardMidX.position.y = 0.5;
-      // Transverse guardrail right across the right-hand drop above Flight 2 (lz = 0.08..halfShaft at lx = 0.08)
-      const guardSpanZ = halfShaft - 0.08;
-      const guardBarZ = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, guardSpanZ, 6), railMat);
-      guardBarZ.rotation.x = Math.PI / 2;
-      guardBarZ.position.set(0.08, 0.92, 0.08 + guardSpanZ / 2);
-      const guardMidZ = guardBarZ.clone();
-      guardMidZ.position.y = 0.5;
-      g.add(guardBarX, guardMidX, guardBarZ, guardMidZ);
-      for (const pz of [0.08, 0.65, 1.25, halfShaft - 0.05]) {
-        const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.95, 6), railMat);
-        gp.position.set(0.08, 0.47, pz);
-        g.add(gp);
-      }
-
-      // Outer wall handrails
+      rail2.position.set(3.6, -2.62 + 0.92, 0.18);
       const rail1Out = rail1.clone();
       rail1Out.position.z = -halfShaft + 0.1;
       const rail2Out = rail2.clone();
       rail2Out.position.z = halfShaft - 0.1;
-      g.add(rail1Out, rail2Out);
+      g.add(rail1, rail2, rail1Out, rail2Out);
 
       // 7. Tight Enclosed Stairwell Shaft Walls (-3.7m to +3.6m) + Textured Ceiling
       const shaftH = 7.4;
@@ -774,7 +751,7 @@ export class HorrorGameEngine {
       southShaft.position.z = halfShaft + 0.08;
       const topSlab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.2, halfShaft * 2 + 0.3), shaftCeilMat);
       topSlab.position.set(4.25, 3.55, 0);
-      // Front closing wall at lx = 0 sealing the non-corridor level (prevents dark grey sky/void above or below doorway!)
+      // Front closing wall at lx = 0 sealing the non-corridor level (completely hidden behind centerWall!)
       const frontWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.65, halfShaft * 2 + 0.3), shaftWallMat);
       frontWall.position.set(0.02, zone.mode === 'up' ? 1.82 : -1.82, 0);
       // Warm stairwell wall lamp on Bordes back wall
@@ -820,8 +797,8 @@ export class HorrorGameEngine {
         }
       };
 
-      // Center railing divider between Flight 1 & Flight 2
-      addLocalBoxCollider(1.25, 5.82, -0.14, 0.14);
+      // Full-length center wall divider between Flight 1 & Flight 2 (lx = 0..5.85)
+      addLocalBoxCollider(0.0, 5.85, -0.15, 0.15);
       // Back wall behind Bordes Tengah + North/South stairwell shaft walls
       addLocalBoxCollider(8.28, 8.65, -halfShaft - 0.2, halfShaft + 0.2);
       addLocalBoxCollider(0.0, 8.65, -halfShaft - 0.25, -halfShaft + 0.05);
@@ -1658,19 +1635,14 @@ export class HorrorGameEngine {
           break;
         }
         case 'decon_arch': {
-          // Full 2-tile wide (6.0m) clinical decontamination portal arch flush against both corridor walls!
+          // Full 2-tile wide (6.0m) clinical decontamination portal frame (lit by centered flickering ceiling lamp!)
           const postL = new THREE.Mesh(new THREE.BoxGeometry(0.28, WALL_HEIGHT, 0.42), steelMat);
           postL.position.set(-2.86, WALL_HEIGHT / 2, 0);
           const postR = postL.clone();
           postR.position.x = 2.86;
           const beam = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.34, 0.46), darkMetal);
           beam.position.set(0, WALL_HEIGHT - 0.18, 0);
-          const strip = new THREE.Mesh(
-            new THREE.BoxGeometry(2.4, 0.025, 0.16),
-            new THREE.MeshBasicMaterial({ color: 0x4de6c2 })
-          );
-          strip.position.set(0, WALL_HEIGHT - 0.36, 0);
-          g.add(postL, postR, beam, strip);
+          g.add(postL, postR, beam);
           break;
         }
         case 'stair_down': {
