@@ -486,7 +486,7 @@ export function createTextureBundle(): TextureBundle {
       dctx.fillStyle = '#ead8c0';
       dctx.font = 'bold 16px "IBM Plex Mono", monospace';
       dctx.textAlign = 'center';
-      dctx.fillText('R. DOKTER', 128, 232);
+      dctx.fillText('TERKUNCI', 128, 232);
     }
 
     // Handle brass/steel
