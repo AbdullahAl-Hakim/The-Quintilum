@@ -742,7 +742,10 @@ export class HorrorGameEngine {
       soffit2.position.set(3.6, 0.875, 0.92);
       const lowerDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), shaftCeilMat);
       lowerDoorCeiling.position.set(0.75, 0.0, 0.92);
-      g.add(soffit2, lowerDoorCeiling);
+      // Bulkhead wall closing the vertical step gap between soffit2 top (ly = +1.75) and topSlab (ly = +3.55) at Bordes!
+      const soffitHeader = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.9, flightW + 0.24), halfFrontMat);
+      soffitHeader.position.set(5.82, 2.65, 0.92);
+      g.add(soffit2, lowerDoorCeiling, soffitHeader);
 
       // Sloped wall-mounted steel handrails along both walls of Flight 1 & Flight 2
       const rail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 6), railMat);
