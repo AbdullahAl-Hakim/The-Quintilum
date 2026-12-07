@@ -43,7 +43,14 @@ export interface PropDef {
     | 'glb_file_cabinet'
     | 'glb_bookcase'
     | 'glb_desk'
-    | 'glb_desk_corner';
+    | 'glb_desk_corner'
+    | 'iv_stand'
+    | 'bp_monitor'
+    | 'oxygen_trolley'
+    | 'overbed_table'
+    | 'ward_locker'
+    | 'privacy_screen'
+    | 'debris_pile';
   gx: number;
   gz: number;
   offsetX?: number;
@@ -195,6 +202,9 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     { kind: 'crt_desk', gx: 12, gz: 9, offsetX: 0, offsetZ: 0.35, rotY: Math.PI, collides: true, radius: 0.68 },
     { kind: 'cart', gx: 10, gz: 7, offsetX: -0.3, offsetZ: 0.4, rotY: 0.4, collides: false },
     { kind: 'cart', gx: 14, gz: 7, offsetX: 0.3, offsetZ: -0.4, rotY: -0.3, collides: false },
+    { kind: 'bp_monitor', gx: 11, gz: 7, offsetX: -0.35, offsetZ: -0.55, rotY: 0.5, collides: true, radius: 0.34 },
+    { kind: 'oxygen_trolley', gx: 13, gz: 7, offsetX: 0.45, offsetZ: 0.55, rotY: -0.6, collides: true, radius: 0.3 },
+    { kind: 'overbed_table', gx: 12, gz: 6, offsetX: 0.65, offsetZ: 0.25, rotY: 0, collides: true, radius: 0.4 },
     { kind: 'decon_arch', gx: 10, gz: 1, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
     { kind: 'decon_arch', gx: 14, gz: 1, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
     { kind: 'decon_arch', gx: 10, gz: 12, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
@@ -344,22 +354,30 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     { kind: 'glb_desk_corner', gx: 6, gz: 1, offsetX: 0, offsetZ: -0.45, rotY: 0, collides: true, radius: 0.68 },
     { kind: 'glb_file_cabinet', gx: 7, gz: 2, offsetX: 0.85, offsetZ: 0, rotY: -Math.PI / 2, collides: true, radius: 0.56 },
     { kind: 'glb_bookcase', gx: 5, gz: 3, offsetX: -0.95, offsetZ: 0, rotY: Math.PI / 2, collides: true, radius: 0.52 },
+    { kind: 'bp_monitor', gx: 7, gz: 1, offsetX: 0.55, offsetZ: -0.55, rotY: -0.7, collides: true, radius: 0.34 },
     // Kamar Pasien (9..11, 1..3)
     { kind: 'bed', gx: 11, gz: 1, offsetX: 0.35, offsetZ: -0.4, rotY: -Math.PI / 2, collides: true, radius: 0.72 },
+    { kind: 'iv_stand', gx: 11, gz: 2, offsetX: 0.65, offsetZ: -0.2, rotY: 0.3, collides: false },
+    { kind: 'ward_locker', gx: 10, gz: 1, offsetX: -0.1, offsetZ: -0.8, rotY: 0, collides: true, radius: 0.36 },
     { kind: 'cart', gx: 9, gz: 2, offsetX: -0.5, offsetZ: 0.2, rotY: 0.3, collides: false },
     // Ruang Loker Utara (13..15, 1..3)
     { kind: 'bench', gx: 14, gz: 2, offsetX: 0, offsetZ: 0.2, rotY: 0, collides: true, radius: 0.45 },
     // Ruang Isolasi (17..19, 1..3)
     { kind: 'bed', gx: 17, gz: 1, offsetX: -0.35, offsetZ: -0.35, rotY: Math.PI / 2, collides: true, radius: 0.72 },
+    { kind: 'oxygen_trolley', gx: 17, gz: 2, offsetX: -0.65, offsetZ: 0.1, rotY: 0.6, collides: true, radius: 0.3 },
+    { kind: 'overbed_table', gx: 18, gz: 1, offsetX: 0.1, offsetZ: -0.55, rotY: 0, collides: true, radius: 0.4 },
     { kind: 'glb_file_cabinet', gx: 19, gz: 1, offsetX: 0.82, offsetZ: -0.2, rotY: -Math.PI / 2, collides: true, radius: 0.56 },
     { kind: 'glb_desk', gx: 19, gz: 2, offsetX: 0.45, offsetZ: 0.2, rotY: -Math.PI / 2, collides: true, radius: 0.62 },
     // Sayap Timur Utara (21..23, 1..3)
     { kind: 'bed', gx: 21, gz: 1, offsetX: -0.35, offsetZ: -0.35, rotY: Math.PI / 2, collides: true, radius: 0.72 },
+    { kind: 'iv_stand', gx: 21, gz: 2, offsetX: -0.6, offsetZ: -0.1, rotY: -0.4, collides: false },
     { kind: 'glb_bookcase', gx: 22, gz: 1, offsetX: 0, offsetZ: -0.95, rotY: 0, collides: true, radius: 0.52 },
     { kind: 'wheelchair', gx: 23, gz: 3, offsetX: 0.35, offsetZ: 0.3, rotY: -2.1, collides: true, radius: 0.45 },
     // Sayap Barat (5..9, 7..9)
     { kind: 'bed', gx: 6, gz: 9, offsetX: 0, offsetZ: 0.5, rotY: 0, collides: true, radius: 0.72 },
+    { kind: 'ward_locker', gx: 7, gz: 9, offsetX: 0, offsetZ: 0.85, rotY: Math.PI, collides: true, radius: 0.36 },
     { kind: 'bed', gx: 8, gz: 9, offsetX: 0, offsetZ: 0.5, rotY: 0, collides: true, radius: 0.72 },
+    { kind: 'privacy_screen', gx: 7, gz: 8, offsetX: 0, offsetZ: 0.35, rotY: Math.PI / 2, collides: true, radius: 0.45 },
     { kind: 'glb_file_cabinet', gx: 9, gz: 7, offsetX: 0.85, offsetZ: 0, rotY: -Math.PI / 2, collides: true, radius: 0.56 },
     { kind: 'glb_desk', gx: 7, gz: 7, offsetX: 0, offsetZ: -0.55, rotY: 0, collides: true, radius: 0.62 },
     { kind: 'wheelchair', gx: 5, gz: 7, offsetX: -0.4, offsetZ: -0.3, rotY: 0.9, collides: true, radius: 0.45 },
@@ -368,12 +386,16 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     // Area Brankar / Gurneys (15..19, 7..9)
     { kind: 'operating_table', gx: 16, gz: 8, offsetX: 0, offsetZ: 0, rotY: 0, collides: true, radius: 0.7 },
     { kind: 'operating_table', gx: 18, gz: 8, offsetX: 0, offsetZ: 0.2, rotY: 0.15, collides: true, radius: 0.7 },
+    { kind: 'privacy_screen', gx: 17, gz: 9, offsetX: 0, offsetZ: 0.55, rotY: 0, collides: true, radius: 0.45 },
+    { kind: 'bp_monitor', gx: 15, gz: 8, offsetX: -0.55, offsetZ: 0.2, rotY: 0.8, collides: true, radius: 0.34 },
     { kind: 'cart', gx: 19, gz: 7, offsetX: 0.4, offsetZ: -0.3, rotY: -0.4, collides: false },
     // Sayap Timur Selatan (21..23, 7..9)
     { kind: 'bed', gx: 21, gz: 9, offsetX: -0.35, offsetZ: 0.4, rotY: Math.PI / 2, collides: true, radius: 0.72 },
+    { kind: 'overbed_table', gx: 22, gz: 9, offsetX: 0, offsetZ: 0.55, rotY: Math.PI, collides: true, radius: 0.4 },
     { kind: 'glb_file_cabinet', gx: 23, gz: 7, offsetX: 0.85, offsetZ: -0.2, rotY: -Math.PI / 2, collides: true, radius: 0.56 },
     // Long Corridor eerie hospital clutter (pushed to edges so corridor stays clear!)
     { kind: 'wheelchair', gx: 9, gz: 5, offsetX: 0, offsetZ: -0.95, rotY: 0.4, collides: false },
+    { kind: 'debris_pile', gx: 14, gz: 5, offsetX: 0.2, offsetZ: -1.05, rotY: 0.7, collides: false },
     { kind: 'cart', gx: 19, gz: 5, offsetX: 0, offsetZ: 0.95, rotY: -0.3, collides: false },
   ],
   lamps: [
@@ -510,6 +532,8 @@ export const FLOOR_1_CONFIG: FloorConfig = {
     { kind: 'glb_file_cabinet', gx: 21, gz: 9, offsetX: 0.82, offsetZ: 0, rotY: -Math.PI / 2, collides: true, radius: 0.56 },
     { kind: 'glb_desk', gx: 15, gz: 11, offsetX: 0, offsetZ: 0.65, rotY: Math.PI, collides: true, radius: 0.62 },
     { kind: 'cart', gx: 10, gz: 9, offsetX: 0, offsetZ: -0.3, rotY: 0.4, collides: false },
+    { kind: 'debris_pile', gx: 11, gz: 3, offsetX: 0, offsetZ: -0.8, rotY: 0.5, collides: false },
+    { kind: 'debris_pile', gx: 17, gz: 11, offsetX: 0.2, offsetZ: 0.8, rotY: 1.9, collides: false },
     { kind: 'glb_bookcase', gx: 19, gz: 3, offsetX: 0, offsetZ: -0.95, rotY: 0, collides: true, radius: 0.52 },
   ],
   lamps: [
