@@ -1578,6 +1578,25 @@ export class HorrorGameEngine {
       metalness: 0.65,
     });
 
+    const glbPropMap: Partial<Record<(typeof PROPS)[number]['kind'], GlbAssetKey>> = {
+      glb_file_cabinet: 'file_cabinet_larger',
+      glb_bookcase: 'book_case_with_back',
+      glb_desk: 'desk2_alt3_weathered',
+      glb_desk_corner: 'desk2_corner_weathered',
+      bed: 'hospital_bed',
+      wheelchair: 'wheelchair',
+      cart: 'medicine_trolley',
+      operating_table: 'stretcher_trolley',
+      bench: 'waiting_chairs_row',
+      iv_stand: 'iv_stand',
+      bp_monitor: 'bp_monitor_stand',
+      oxygen_trolley: 'oxygen_cylinder_trolley',
+      overbed_table: 'overbed_table',
+      ward_locker: 'ward_locker',
+      privacy_screen: 'privacy_screen',
+      debris_pile: 'debris_pile',
+    };
+
     for (const p of PROPS) {
       const base = gridToWorld(p.gx, p.gz);
       const px = base.x + (p.offsetX ?? 0);
@@ -1585,6 +1604,83 @@ export class HorrorGameEngine {
       const g = new THREE.Group();
       g.position.set(px, 0, pz);
       g.rotation.y = p.rotY;
+
+      const glbKey = glbPropMap[p.kind];
+      if (glbKey) {
+        const inst = this.assetLib.instantiate(glbKey);
+        g.add(inst.root);
+        g.updateMatrixWorld(true);
+
+        const roomName = getRoomNameAt(p.gx, p.gz);
+        const isLockedRoom = ROOM_ZONES.some(
+          (r) => r.isLocked && p.gx >= r.minX && p.gx <= r.maxX && p.gz >= r.minZ && p.gz <= r.maxZ
+        );
+
+        inst.drawers.forEach((d, dIdx) => {
+          const containerId = `cnt_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${d.name}_${this.containers.length}`;
+          const hitBox = new THREE.Mesh(
+            new THREE.BoxGeometry(d.frontHitSize.x, d.frontHitSize.y, d.frontHitSize.z),
+            new THREE.MeshBasicMaterial({ visible: false })
+          );
+          hitBox.position.copy(d.frontHitCenter);
+          hitBox.userData = { interactType: 'container', id: containerId };
+          d.object.add(hitBox);
+
+          const drawerWorldCenter = d.frontHitCenter.clone().applyMatrix4(d.object.matrixWorld);
+          this.containers.push({
+            id: containerId,
+            label: `${d.label}`,
+            wx: drawerWorldCenter.x,
+            wz: drawerWorldCenter.z,
+            isOpen: false,
+            openProgress: 0,
+            drawerObj: d.object,
+            baseZ: d.baseZ,
+            slideDist: d.slideDist,
+            hitMesh: hitBox,
+            insideAnchorLocal: d.insideAnchorLocal,
+          });
+
+          if (d.insideAnchorLocal) {
+            const worldPos = d.insideAnchorLocal.clone().applyMatrix4(d.object.matrixWorld);
+            this.lootAnchors.push({
+              id: `anc_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${d.name}_${dIdx}`,
+              gx: p.gx,
+              gz: p.gz,
+              roomName,
+              isLockedRoom,
+              kind: 'inside',
+              containerId,
+              worldPos,
+            });
+          }
+        });
+
+        inst.surfaceAnchors.forEach((a, aIdx) => {
+          const worldPos = a.localPos.clone().applyMatrix4(g.matrixWorld);
+          this.lootAnchors.push({
+            id: `anc_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${a.name}_${aIdx}`,
+            gx: p.gx,
+            gz: p.gz,
+            roomName,
+            isLockedRoom,
+            kind: 'surface',
+            containerId: null,
+            worldPos,
+          });
+        });
+
+        this.levelGroup.add(g);
+        if (p.collides && p.radius) {
+          this.staticColliders.push({
+            minX: px - p.radius,
+            maxX: px + p.radius,
+            minZ: pz - p.radius,
+            maxZ: pz + p.radius,
+          });
+        }
+        continue;
+      }
 
       switch (p.kind) {
         case 'bed': {

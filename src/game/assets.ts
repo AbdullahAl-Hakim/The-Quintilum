@@ -5,7 +5,19 @@ export type GlbAssetKey =
   | 'file_cabinet_larger'
   | 'book_case_with_back'
   | 'desk2_alt3_weathered'
-  | 'desk2_corner_weathered';
+  | 'desk2_corner_weathered'
+  | 'hospital_bed'
+  | 'wheelchair'
+  | 'medicine_trolley'
+  | 'stretcher_trolley'
+  | 'waiting_chairs_row'
+  | 'iv_stand'
+  | 'bp_monitor_stand'
+  | 'oxygen_cylinder_trolley'
+  | 'overbed_table'
+  | 'ward_locker'
+  | 'privacy_screen'
+  | 'debris_pile';
 
 export interface GlbAssetSpec {
   key: GlbAssetKey;
@@ -13,6 +25,10 @@ export interface GlbAssetSpec {
   label: string;
   scale: number;
   defaultColliderRadius: number;
+  /** Optional top-surface Y (unscaled) for models without Blender Spawn_* Empties */
+  surfaceAnchorY?: number;
+  /** Auto-center X/Z & ground minY = 0 on load for third-party GLBs */
+  autoGround?: boolean;
 }
 
 export interface DrawerPartInfo {
@@ -42,6 +58,7 @@ export interface InstantiatedGlbAsset {
 }
 
 export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
+  // Rigged Office Pack (interactive sliding drawers + shelves + desks)
   file_cabinet_larger: {
     key: 'file_cabinet_larger',
     url: '/models/file_cabinet_larger.glb',
@@ -69,6 +86,107 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     label: 'Meja Sudut Tua',
     scale: 0.96,
     defaultColliderRadius: 0.78,
+  },
+  // PSX Derelict Hospital Props Pack
+  hospital_bed: {
+    key: 'hospital_bed',
+    url: '/models/hospital_bed.glb',
+    label: 'Ranjang Rumah Sakit',
+    scale: 1.0,
+    defaultColliderRadius: 0.72,
+    autoGround: true,
+  },
+  wheelchair: {
+    key: 'wheelchair',
+    url: '/models/wheelchair.glb',
+    label: 'Kursi Roda',
+    scale: 1.0,
+    defaultColliderRadius: 0.45,
+    autoGround: true,
+  },
+  medicine_trolley: {
+    key: 'medicine_trolley',
+    url: '/models/medicine_trolley.glb',
+    label: 'Troli Obat',
+    scale: 1.0,
+    defaultColliderRadius: 0.42,
+    surfaceAnchorY: 0.96,
+    autoGround: true,
+  },
+  stretcher_trolley: {
+    key: 'stretcher_trolley',
+    url: '/models/stretcher_trolley.glb',
+    label: 'Brankar Pasien',
+    scale: 1.0,
+    defaultColliderRadius: 0.68,
+    surfaceAnchorY: 0.86,
+    autoGround: true,
+  },
+  waiting_chairs_row: {
+    key: 'waiting_chairs_row',
+    url: '/models/waiting_chairs_row.glb',
+    label: 'Kursi Tunggu',
+    scale: 1.0,
+    defaultColliderRadius: 0.55,
+    autoGround: true,
+  },
+  iv_stand: {
+    key: 'iv_stand',
+    url: '/models/iv_stand.glb',
+    label: 'Tiang Infus',
+    scale: 1.0,
+    defaultColliderRadius: 0.3,
+    autoGround: true,
+  },
+  bp_monitor_stand: {
+    key: 'bp_monitor_stand',
+    url: '/models/bp_monitor_stand.glb',
+    label: 'Monitor Medis',
+    scale: 1.0,
+    defaultColliderRadius: 0.34,
+    autoGround: true,
+  },
+  oxygen_cylinder_trolley: {
+    key: 'oxygen_cylinder_trolley',
+    url: '/models/oxygen_cylinder_trolley.glb',
+    label: 'Tabung Oksigen',
+    scale: 1.0,
+    defaultColliderRadius: 0.3,
+    autoGround: true,
+  },
+  overbed_table: {
+    key: 'overbed_table',
+    url: '/models/overbed_table.glb',
+    label: 'Meja Pasien',
+    scale: 1.0,
+    defaultColliderRadius: 0.42,
+    surfaceAnchorY: 0.98,
+    autoGround: true,
+  },
+  ward_locker: {
+    key: 'ward_locker',
+    url: '/models/ward_locker.glb',
+    label: 'Nakas Pasien',
+    scale: 1.0,
+    defaultColliderRadius: 0.36,
+    surfaceAnchorY: 0.8,
+    autoGround: true,
+  },
+  privacy_screen: {
+    key: 'privacy_screen',
+    url: '/models/privacy_screen.glb',
+    label: 'Sekat Tirai',
+    scale: 1.0,
+    defaultColliderRadius: 0.52,
+    autoGround: true,
+  },
+  debris_pile: {
+    key: 'debris_pile',
+    url: '/models/debris_pile.glb',
+    label: 'Puing Runtuhan',
+    scale: 1.0,
+    defaultColliderRadius: 0.45,
+    autoGround: true,
   },
 };
 
@@ -98,11 +216,25 @@ export class GlbAssetLibrary {
                 if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
                   const sm = m as THREE.MeshStandardMaterial;
                   sm.roughness = Math.max(sm.roughness ?? 0.85, 0.78);
-                  sm.metalness = Math.min(sm.metalness ?? 0.1, 0.2);
+                  sm.metalness = Math.min(sm.metalness ?? 0.1, 0.22);
                 }
               });
             }
           });
+
+          if (spec.autoGround) {
+            scene.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(scene);
+            if (!box.isEmpty()) {
+              const cx = (box.min.x + box.max.x) * 0.5;
+              const cz = (box.min.z + box.max.z) * 0.5;
+              scene.position.set(-cx, -box.min.y, -cz);
+              const wrapper = new THREE.Group();
+              wrapper.add(scene);
+              this.cache.set(key, wrapper);
+              return;
+            }
+          }
           this.cache.set(key, scene);
         } catch (err) {
           console.warn(`[GlbAssetLibrary] Failed to load ${spec.url}, using fallback:`, err);
@@ -128,10 +260,10 @@ export class GlbAssetLibrary {
       root.add(cloned);
     } else {
       const fallback = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 0.95, 0.55),
+        new THREE.BoxGeometry(0.9, 0.85, 0.55),
         new THREE.MeshStandardMaterial({ color: 0x3b4240, roughness: 0.85 })
       );
-      fallback.position.y = 0.475;
+      fallback.position.y = 0.425;
       root.add(fallback);
     }
 
@@ -142,7 +274,6 @@ export class GlbAssetLibrary {
     const surfaceAnchors: LootAnchorInfo[] = [];
 
     root.traverse((obj) => {
-      // Match Drawer_1, Drawer_2, Drawer_3 (and Blender .001 suffixes)
       if (obj.name.startsWith('Drawer_')) {
         const mesh = obj as THREE.Mesh;
         const localBox = new THREE.Box3();
@@ -157,7 +288,6 @@ export class GlbAssetLibrary {
         localBox.getSize(size);
         localBox.getCenter(center);
 
-        // Front face is at localBox.max.z (+Z in glTF)! Make a thin hitbox ONLY on the front panel/handle!
         const frontHitSize = new THREE.Vector3(
           Math.max(0.28, size.x),
           Math.max(0.16, size.y),
@@ -205,11 +335,12 @@ export class GlbAssetLibrary {
       }
     });
 
-    if (surfaceAnchors.length === 0 && drawers.length === 0) {
+    // Optional surface loot anchor for hospital trolleys / overbed tables / ward lockers / stretchers
+    if (surfaceAnchors.length === 0 && spec.surfaceAnchorY !== undefined) {
       surfaceAnchors.push({
-        name: 'Spawn_Top_Fallback',
+        name: 'Spawn_Top_Auto',
         kind: 'surface',
-        localPos: new THREE.Vector3(0, 0.92, 0),
+        localPos: new THREE.Vector3(0, spec.surfaceAnchorY * spec.scale, 0),
       });
     }
 
