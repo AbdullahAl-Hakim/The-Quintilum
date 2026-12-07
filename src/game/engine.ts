@@ -139,6 +139,7 @@ interface ContainerInstance {
   slideDist: number;
   hitMesh: THREE.Mesh;
   insideAnchorLocal: THREE.Vector3 | null;
+  cachedAabb: AABB | null;
 }
 
 interface WorldLootAnchor {
@@ -341,6 +342,11 @@ export class HorrorGameEngine {
   private readonly raycastTargets: THREE.Object3D[] = [];
   private readonly tempColor = new THREE.Color();
   private readonly drawerBox = new THREE.Box3();
+  private readonly _flashDir = new THREE.Vector3();
+  private readonly _flashRight = new THREE.Vector3();
+  private readonly _flashEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly _yawEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly _drawerPosScratch = new THREE.Vector3();
   private cachedLockerPositions = LOCKER_DEFS.map((l) => ({
     x: l.x,
     z: l.z,
@@ -368,6 +374,8 @@ export class HorrorGameEngine {
   private lastDragY = 0;
   private touchMoveX = 0;
   private touchMoveY = 0;
+  private touchSprint = false;
+  private touchHoldBreath = false;
 
   // Loop
   private rafId = 0;
@@ -470,19 +478,26 @@ export class HorrorGameEngine {
     this.scene.add(this.dynamicGroup);
     this.activateCachedFloorScene(this.currentFloorId);
 
-    // Preload 3D GLB furniture assets (108KB total -> loads in ~20ms) and hot-swap cached floor meshes + loot anchors!
+    // Preload 3D GLB furniture assets and pre-upload all textures + compile shaders once (0ms door/corner stutter!)
     this.assetLib.preloadAll().then(() => {
       if (this.disposed) return;
+      this.assetLib.warmUpTextures(this.renderer);
       this.floorSceneCache.forEach((cached) => {
         this.scene.remove(cached.group);
       });
       this.floorSceneCache.clear();
       this.floorItemCache = {};
       this.activateCachedFloorScene(this.currentFloorId);
+      this.renderer.compile(this.scene, this.camera);
       if (this.phase === 'playing') {
         this.spawnRunPickups();
       }
     });
+
+    // Auto-optimize default preset to 'low' on touchscreens/mobile Android for smooth 60FPS!
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      this.setGraphicsQuality('low');
+    }
 
     // Instantiate Entity 09
     this.entity = new HorrorEntity(this.textures.fabricDirtyMap);
@@ -1671,6 +1686,7 @@ export class HorrorGameEngine {
             slideDist: d.slideDist,
             hitMesh: hitBox,
             insideAnchorLocal: d.insideAnchorLocal,
+            cachedAabb: null,
           });
 
           if (d.insideAnchorLocal) {
@@ -2039,6 +2055,7 @@ export class HorrorGameEngine {
               slideDist: d.slideDist,
               hitMesh: hitBox,
               insideAnchorLocal: d.insideAnchorLocal,
+              cachedAabb: null,
             });
 
             if (d.insideAnchorLocal) {
@@ -2408,19 +2425,26 @@ export class HorrorGameEngine {
   private rebuildActiveFloorGeometry(): void {
     this.activateCachedFloorScene(this.currentFloorId);
 
-    // Preload 3D GLB furniture assets (108KB total -> loads in ~20ms) and hot-swap cached floor meshes + loot anchors!
+    // Preload 3D GLB furniture assets and pre-upload all textures + compile shaders once (0ms door/corner stutter!)
     this.assetLib.preloadAll().then(() => {
       if (this.disposed) return;
+      this.assetLib.warmUpTextures(this.renderer);
       this.floorSceneCache.forEach((cached) => {
         this.scene.remove(cached.group);
       });
       this.floorSceneCache.clear();
       this.floorItemCache = {};
       this.activateCachedFloorScene(this.currentFloorId);
+      this.renderer.compile(this.scene, this.camera);
       if (this.phase === 'playing') {
         this.spawnRunPickups();
       }
     });
+
+    // Auto-optimize default preset to 'low' on touchscreens/mobile Android for smooth 60FPS!
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      this.setGraphicsQuality('low');
+    }
   }
 
   private clearDynamicRunObjects(): void {
@@ -3349,6 +3373,20 @@ export class HorrorGameEngine {
     this.touchMoveY = my;
   }
 
+  public setTouchSprint(active: boolean): void {
+    this.touchSprint = active;
+  }
+
+  public setTouchHoldBreath(active: boolean): void {
+    this.touchHoldBreath = active;
+  }
+
+  public toggleCrouch(): void {
+    if (this.phase !== 'playing' || this.isHiding) return;
+    this.isCrouching = !this.isCrouching;
+    this.emitHud();
+  }
+
   // ==================== INPUT EVENTS ====================
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -3529,6 +3567,7 @@ export class HorrorGameEngine {
     this.renderer.domElement.addEventListener('touchstart', this.onTouchStart, { passive: true });
     this.renderer.domElement.addEventListener('touchmove', this.onTouchMove, { passive: true });
     window.addEventListener('touchend', this.onTouchEnd);
+    window.addEventListener('touchcancel', this.onTouchEnd);
     this.renderer.domElement.addEventListener('contextmenu', this.onContextMenu);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
     window.addEventListener('resize', this.onResize);
@@ -3938,19 +3977,11 @@ export class HorrorGameEngine {
         pushOut(this.lockers[i].aabb);
       }
 
-      // Open sliding GLB drawers (push player smoothly so open drawers never clip into camera/body!)
+      // Open sliding GLB drawers (cached AABB — zero per-frame vertex scans!)
       for (let i = 0; i < this.containers.length; i++) {
         const c = this.containers[i];
-        if (c.openProgress > 0.12) {
-          this.drawerBox.setFromObject(c.drawerObj);
-          if (!this.drawerBox.isEmpty()) {
-            pushOut({
-              minX: this.drawerBox.min.x,
-              maxX: this.drawerBox.max.x,
-              minZ: this.drawerBox.min.z,
-              maxZ: this.drawerBox.max.z,
-            });
-          }
+        if (c.openProgress > 0.12 && c.cachedAabb) {
+          pushOut(c.cachedAabb);
         }
       }
 
@@ -4134,8 +4165,8 @@ export class HorrorGameEngine {
       // Recover stamina while hiding
       this.stamina = Math.min(100, this.stamina + 20 * dt);
 
-      // Breath-hold mechanic ([SPACE])
-      const wantsHold = this.keys.has('Space') && !this.breathExhausted;
+      // Breath-hold mechanic ([SPACE] or mobile hold button)
+      const wantsHold = (this.keys.has('Space') || this.touchHoldBreath) && !this.breathExhausted;
       this.holdingBreath = wantsHold;
       if (this.holdingBreath) {
         this.breath = Math.max(0, this.breath - 17.5 * dt);
@@ -4185,7 +4216,7 @@ export class HorrorGameEngine {
       }
 
       const wantsSprint =
-        (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) &&
+        (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint) &&
         fwd > 0.15 &&
         !this.staminaExhausted;
 
@@ -4412,14 +4443,14 @@ export class HorrorGameEngine {
       }
     }
 
-    const fDir = new THREE.Vector3(0, 0, -1).applyEuler(
-      new THREE.Euler(this.flashPitch, this.flashYaw, 0, 'YXZ')
-    );
-    const fRight = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, this.yaw, 0));
+    this._flashEuler.set(this.flashPitch, this.flashYaw, 0, 'YXZ');
+    const fDir = this._flashDir.set(0, 0, -1).applyEuler(this._flashEuler);
+    this._yawEuler.set(0, this.yaw, 0, 'YXZ');
+    const fRight = this._flashRight.set(1, 0, 0).applyEuler(this._yawEuler);
     this.flashlight.position
       .copy(this.camera.position)
-      .addScaledVector(fRight, 0.14)
-      .add(new THREE.Vector3(0, -0.1, 0));
+      .addScaledVector(fRight, 0.14);
+    this.flashlight.position.y -= 0.1;
     this.flashlightTarget.position.copy(this.flashlight.position).addScaledVector(fDir, 10);
     this.flashlight.intensity = 7.8 * flashMul;
     this.flashlightFill.position.copy(this.camera.position);
@@ -4451,17 +4482,30 @@ export class HorrorGameEngine {
       lk.doorPivot.rotation.y = lk.doorAngle;
     });
 
-    // Smooth slide animation for interactive GLB drawers + keep loot inside sliding WITH the drawer!
-    const drawerPosScratch = new THREE.Vector3();
+    // Smooth slide animation for interactive GLB drawers + cache AABB ONLY while moving!
     let anyDrawerMoving = false;
     this.containers.forEach((c) => {
       const target = c.isOpen ? 1 : 0;
       const prev = c.openProgress;
       c.openProgress += (target - c.openProgress) * Math.min(1, dt * 9.5);
-      if (Math.abs(c.openProgress - prev) > 0.0002 || c.openProgress > 0.001) {
+      const delta = Math.abs(c.openProgress - prev);
+      if (delta > 0.0002) {
         c.drawerObj.position.z = c.baseZ + c.slideDist * c.openProgress;
         c.drawerObj.updateMatrixWorld(false);
-        if (c.isOpen && Math.abs(c.openProgress - prev) > 0.0005) anyDrawerMoving = true;
+        if (c.openProgress > 0.12) {
+          this.drawerBox.setFromObject(c.drawerObj);
+          if (!this.drawerBox.isEmpty()) {
+            c.cachedAabb = {
+              minX: this.drawerBox.min.x,
+              maxX: this.drawerBox.max.x,
+              minZ: this.drawerBox.min.z,
+              maxZ: this.drawerBox.max.z,
+            };
+          }
+        } else {
+          c.cachedAabb = null;
+        }
+        if (c.isOpen && delta > 0.0005) anyDrawerMoving = true;
       }
     });
     if (anyDrawerMoving && !this.isHiding) {
@@ -4474,7 +4518,7 @@ export class HorrorGameEngine {
       if (!p.containerId || (p.collected && p.kind !== 'note')) continue;
       const cnt = this.containers.find((c) => c.id === p.containerId);
       if (cnt && cnt.insideAnchorLocal) {
-        drawerPosScratch.copy(cnt.insideAnchorLocal).applyMatrix4(cnt.drawerObj.matrixWorld);
+        this._drawerPosScratch.copy(cnt.insideAnchorLocal).applyMatrix4(cnt.drawerObj.matrixWorld);
         const liftY =
           p.kind === 'note'
             ? 0.012
@@ -4483,7 +4527,11 @@ export class HorrorGameEngine {
               : p.kind === 'bottle'
                 ? 0.1
                 : 0.075;
-        p.group.position.set(drawerPosScratch.x, drawerPosScratch.y + liftY, drawerPosScratch.z);
+        p.group.position.set(
+          this._drawerPosScratch.x,
+          this._drawerPosScratch.y + liftY,
+          this._drawerPosScratch.z
+        );
       }
     }
 
