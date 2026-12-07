@@ -8,3 +8,10 @@ dist/
 # Reference backup folders (not part of the main repo)
 3d-web-horror-game/
 3d-web-horror-game(1)/
+
+# Android Gradle build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
