@@ -638,11 +638,25 @@ export class HorrorGameEngine {
       color: 0x1c2022,
       roughness: 0.8,
     });
-    const shaftWallMat = new THREE.MeshStandardMaterial({
-      map: this.textures.wallMap,
-      color: 0x868c84,
-      roughness: 0.88,
-    });
+    // Helper: creates wall material with exact world-scale UV repeat matching corridor walls (3.0m x 3.5m per tile!)
+    const makeTiledWallMat = (repeatX: number, repeatY: number) => {
+      const mapClone = this.textures.wallMap.clone();
+      mapClone.wrapS = THREE.RepeatWrapping;
+      mapClone.wrapT = THREE.RepeatWrapping;
+      mapClone.repeat.set(repeatX, repeatY);
+      mapClone.needsUpdate = true;
+      return new THREE.MeshStandardMaterial({
+        map: mapClone,
+        roughness: 0.88,
+        metalness: 0.06,
+      });
+    };
+    const shaftLongWallMat = makeTiledWallMat(8.6 / TILE_SIZE, 2);
+    const centerWallMat = makeTiledWallMat(5.85 / TILE_SIZE, 2);
+    const backWallMat = makeTiledWallMat(4.0 / TILE_SIZE, 2);
+    const halfFrontMat = makeTiledWallMat(1.9 / TILE_SIZE, 1);
+    const fullFrontMat = makeTiledWallMat(4.0 / TILE_SIZE, 1);
+
     const shaftCeilMat = new THREE.MeshStandardMaterial({
       map: this.textures.ceilingMap,
       roughness: 0.92,
@@ -668,11 +682,13 @@ export class HorrorGameEngine {
       upperLanding.receiveShadow = true;
       g.add(upperLanding);
 
-      // 2. Lower Floor Landing slab (lx: 0..1.45, lz: -0.08..+1.8, ly = -3.5)
-      const lowerLanding = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 1.9), concreteMat);
-      lowerLanding.position.set(0.72, -3.61, 0.86);
-      lowerLanding.receiveShadow = true;
-      g.add(lowerLanding);
+      // 2. Lower Floor Landing slab — ONLY on mode === 'down' (mode === 'up' uses the real floorInst at y=0 to avoid Z-fighting!)
+      if (zone.mode === 'down') {
+        const lowerLanding = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 1.9), concreteMat);
+        lowerLanding.position.set(0.72, -3.61, 0.86);
+        lowerLanding.receiveShadow = true;
+        g.add(lowerLanding);
+      }
 
       // 3. Flight 1 (Ruas 1 — North-center, 10 concrete steps going East ly = 0 -> -1.75)
       const steps = 10;
@@ -712,9 +728,9 @@ export class HorrorGameEngine {
         g.add(stepMesh, riser, nosing);
       }
 
-      // 6. Full-Height Center Dividing Wall (Enclosed School/Hospital Fire Stairwell — hides opposite floor completely!)
-      const centerWall = new THREE.Mesh(new THREE.BoxGeometry(5.85, 7.4, 0.22), shaftWallMat);
-      centerWall.position.set(2.92, -0.05, 0);
+      // 6. Full-Height Center Dividing Wall (exact 2x WALL_HEIGHT = 7.0m so tile dado lines up seamlessly!)
+      const centerWall = new THREE.Mesh(new THREE.BoxGeometry(5.85, WALL_HEIGHT * 2, 0.22), centerWallMat);
+      centerWall.position.set(2.92, 0, 0);
       g.add(centerWall);
 
       // Sloped ceiling soffit above Flight 2 so Lower Flight forms a clean enclosed tunnel flush with lower floor's ceiling!
@@ -733,27 +749,36 @@ export class HorrorGameEngine {
       rail1.position.set(3.6, -0.88 + 0.92, -0.18);
       const rail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 6), railMat);
       rail2.rotation.z = Math.PI / 2 + slopeAng;
-      rail2.position.set(3.6, -2.62 + 0.92, 0.18);
+      rail2.position.set(3.6, -2.62 + 2.85 - 1.93, 0.18);
       const rail1Out = rail1.clone();
       rail1Out.position.z = -halfShaft + 0.1;
       const rail2Out = rail2.clone();
       rail2Out.position.z = halfShaft - 0.1;
       g.add(rail1, rail2, rail1Out, rail2Out);
 
-      // 7. Tight Enclosed Stairwell Shaft Walls (-3.7m to +3.6m) + Textured Ceiling
-      const shaftH = 7.4;
-      const shaftY = -0.05;
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, shaftH, halfShaft * 2 + 0.3), shaftWallMat);
-      backWall.position.set(8.42, shaftY, 0);
-      const northShaft = new THREE.Mesh(new THREE.BoxGeometry(8.6, shaftH, 0.24), shaftWallMat);
-      northShaft.position.set(4.25, shaftY, -halfShaft - 0.08);
+      // 7. Tight Enclosed Stairwell Shaft Walls (exact 2x WALL_HEIGHT = 7.0m centered at y = 0!)
+      const shaftH = WALL_HEIGHT * 2;
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, shaftH, halfShaft * 2 + 0.3), backWallMat);
+      backWall.position.set(8.42, 0, 0);
+      const northShaft = new THREE.Mesh(new THREE.BoxGeometry(8.6, shaftH, 0.24), shaftLongWallMat);
+      northShaft.position.set(4.25, 0, -halfShaft - 0.08);
       const southShaft = northShaft.clone();
       southShaft.position.z = halfShaft + 0.08;
       const topSlab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.2, halfShaft * 2 + 0.3), shaftCeilMat);
-      topSlab.position.set(4.25, 3.55, 0);
-      // Front closing wall at lx = 0 sealing the non-corridor level (completely hidden behind centerWall!)
-      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.65, halfShaft * 2 + 0.3), shaftWallMat);
-      frontWall.position.set(0.02, zone.mode === 'up' ? 1.82 : -1.82, 0);
+      topSlab.position.set(4.25, WALL_HEIGHT + 0.05, 0);
+
+      // Front closing wall sealing the non-corridor story + half-wall sealing the unused under-stair/over-stair bay!
+      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft * 2 + 0.3), fullFrontMat);
+      frontWall.position.set(0.02, zone.mode === 'up' ? WALL_HEIGHT / 2 : -WALL_HEIGHT / 2, 0);
+      const frontHalfSeal = new THREE.Mesh(new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft + 0.15), halfFrontMat);
+      if (zone.mode === 'up') {
+        // Seal the unused under-stair space on the left (lz < 0, ly = -3.5..0) so ONLY the ascending stairs are open!
+        frontHalfSeal.position.set(0.02, -WALL_HEIGHT / 2, -halfShaft / 2 - 0.02);
+      } else {
+        // Seal the unused right bay above Flight 2 (lz > 0, ly = 0..+3.5) so ONLY the descending stairs are open!
+        frontHalfSeal.position.set(0.02, WALL_HEIGHT / 2, halfShaft / 2 + 0.02);
+      }
+      g.add(frontHalfSeal);
       // Warm stairwell wall lamp on Bordes back wall
       const lampBar = new THREE.Mesh(
         new THREE.BoxGeometry(0.12, 0.2, 1.3),
