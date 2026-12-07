@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+.DS_Store
+*.log
+
+# Reference backup folders (not part of the main repo)
+3d-web-horror-game/
+3d-web-horror-game(1)/

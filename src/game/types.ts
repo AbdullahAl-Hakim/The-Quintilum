@@ -1,0 +1,206 @@
+export type GamePhase =
+  | 'title'
+  | 'playing'
+  | 'paused'
+  | 'note'
+  | 'jumpscare'
+  | 'gameover'
+  | 'victory';
+
+export type Difficulty = 'normal' | 'nightmare';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
+export type FloorId = 'floor3' | 'floor2' | 'floor1';
+
+/**
+ * Serializable per-floor persistent state (ready for P2P WebRTC sync!)
+ */
+export interface FloorRuntimeState {
+  floorId: FloorId;
+  fusesInstalled: number;
+  hasFloorKey: boolean;
+  powerActivated: boolean;
+  exitUnlockProgress: number;
+  exitOpen: boolean;
+  unlockedDoorIds: string[];
+  openDoorIds: string[];
+  collectedItemIds: string[];
+  readNoteIds: string[];
+  discoveredTiles: boolean[][];
+  keyRoomHint: string;
+}
+
+export type EntityAIState =
+  | 'patrol'
+  | 'investigate'
+  | 'search'
+  | 'chase'
+  | 'recoil';
+
+export interface DifficultyConfig {
+  id: Difficulty;
+  label: string;
+  subtitle: string;
+  maxHealth: number;
+  batteryDrainMultiplier: number;
+  entitySpeedMultiplier: number;
+  entityVisionMultiplier: number;
+  entityHearingMultiplier: number;
+  exitUnlockDuration: number;
+  startBottles: number;
+  startSpareBatteries: number;
+}
+
+export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
+  normal: {
+    id: 'normal',
+    label: 'NORMAL',
+    subtitle: '2 Nyawa • AI Adaptif • Baterai Standar',
+    maxHealth: 2,
+    batteryDrainMultiplier: 1.0,
+    entitySpeedMultiplier: 1.0,
+    entityVisionMultiplier: 1.0,
+    entityHearingMultiplier: 1.0,
+    exitUnlockDuration: 7.5,
+    startBottles: 1,
+    startSpareBatteries: 1,
+  },
+  nightmare: {
+    id: 'nightmare',
+    label: 'MIMPI BURUK',
+    subtitle: '1 Nyawa • AI Sangat Peka • Baterai Boros',
+    maxHealth: 1,
+    batteryDrainMultiplier: 1.38,
+    entitySpeedMultiplier: 1.15,
+    entityVisionMultiplier: 1.25,
+    entityHearingMultiplier: 1.28,
+    exitUnlockDuration: 10.5,
+    startBottles: 1,
+    startSpareBatteries: 0,
+  },
+};
+
+export interface LoreNote {
+  id: string;
+  code: string;
+  title: string;
+  date: string;
+  author: string;
+  body: string[];
+  highlight?: string;
+}
+
+export interface RoomZone {
+  id: string;
+  name: string;
+  shortName: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  lightColor: number;
+  lightIntensity: number;
+  isLocked?: boolean;
+}
+
+export interface GridPoint {
+  x: number;
+  z: number;
+}
+
+export interface GameStats {
+  elapsedSeconds: number;
+  fusesInstalled: number;
+  notesFound: number;
+  totalNotes: number;
+  bottlesThrown: number;
+  timesHid: number;
+  timesSpotted: number;
+  distanceMeters: number;
+  damageTaken: number;
+  causeOfDeath: string;
+  rating: 'S' | 'A' | 'B' | 'C' | 'D';
+}
+
+export interface InteractPrompt {
+  key: string;
+  label: string;
+  sublabel?: string;
+  locked?: boolean;
+  progress?: number; // 0..1 for hold actions if any
+}
+
+export interface HudSnapshot {
+  phase: GamePhase;
+  difficulty: Difficulty;
+  graphicsQuality: GraphicsQuality;
+  floorId: FloorId;
+  floorNumber: number;
+  floorTitle: string;
+  floorSubtitle: string;
+  pointerLocked: boolean;
+  muted: boolean;
+  showBlueprint: boolean;
+
+  // Player status
+  health: number;
+  maxHealth: number;
+  stamina: number; // 0..100
+  battery: number; // 0..100
+  spareBatteries: number;
+  flashlightOn: boolean;
+  isCrouching: boolean;
+  isSprinting: boolean;
+  isHiding: boolean;
+  holdingBreath: boolean;
+  breath: number; // 0..100
+  breathExhausted: boolean;
+  noiseLevel: number; // 0..1
+  damageFlash: number; // 0..1
+
+  // Inventory & objective
+  fusesCarried: number;
+  fusesInstalled: number;
+  fusesTotal: number;
+  hasDoctorKey: boolean;
+  hasCabinetKey: boolean;
+  bottles: number;
+  maxBottles: number;
+  medkits: number;
+  powerActivated: boolean;
+  exitUnlockProgress: number; // 0..1
+  exitOpen: boolean;
+  currentRoomName: string;
+  objectiveText: string;
+  objectiveSubtext: string;
+
+  // Interaction & feedback
+  prompt: InteractPrompt | null;
+  toastText: string | null;
+  toastTone: 'neutral' | 'warn' | 'danger' | 'success';
+  activeNote: LoreNote | null;
+
+  // Horror tension / sensor
+  entityDistance: number;
+  emfLevel: number; // 0..5
+  detectionMeter: number; // 0..1
+  entityState: EntityAIState;
+  staticIntensity: number; // 0..1
+  heartbeatRate: number; // 0..1
+
+  // Blueprint data
+  playerGridX: number;
+  playerGridZ: number;
+  playerYaw: number;
+  discoveredTiles: boolean[][];
+  lockerPositions: { x: number; z: number; roomId: string }[];
+  doorStates: { x: number; z: number; locked: boolean; unlocked: boolean; open: boolean }[];
+  fuseBoxGrid: GridPoint;
+  exitGrid: GridPoint;
+
+  // End stats
+  stats: GameStats;
+  notesFoundCount: number;
+  totalNotesCount: number;
+}
