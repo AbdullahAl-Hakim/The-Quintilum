@@ -352,7 +352,7 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     { kind: 'glb_bookcase', gx: 5, gz: 3, offsetX: -0.95, offsetZ: 0, rotY: Math.PI / 2, collides: true, radius: 0.52 },
     // Kamar Pasien (9..11, 1..3)
     { kind: 'bed', gx: 11, gz: 1, offsetX: 0.35, offsetZ: -0.4, rotY: -Math.PI / 2, collides: true, radius: 0.72 },
-    { kind: 'iv_stand', gx: 11, gz: 2, offsetX: 0.65, offsetZ: -0.2, rotY: 0.3, collides: false },
+    { kind: 'iv_stand', gx: 11, gz: 2, offsetX: 0.65, offsetZ: -0.2, rotY: 0.3, collides: true, radius: 0.3 },
     { kind: 'ward_locker', gx: 10, gz: 1, offsetX: -0.1, offsetZ: -0.8, rotY: 0, collides: true, radius: 0.36 },
     // Ruang Isolasi (17..19, 1..3)
     { kind: 'bed', gx: 17, gz: 1, offsetX: -0.35, offsetZ: -0.35, rotY: Math.PI / 2, collides: true, radius: 0.72 },
@@ -374,14 +374,14 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     { kind: 'stretcher', gx: 16, gz: 8, offsetX: 0, offsetZ: 0, rotY: 0, collides: true, radius: 0.7 },
     { kind: 'stretcher', gx: 18, gz: 8, offsetX: 0, offsetZ: 0.2, rotY: 0.15, collides: true, radius: 0.7 },
     { kind: 'bp_monitor', gx: 15, gz: 8, offsetX: -0.55, offsetZ: 0.2, rotY: 0.8, collides: true, radius: 0.34 },
-    { kind: 'cart', gx: 19, gz: 7, offsetX: 0.4, offsetZ: -0.3, rotY: -0.4, collides: false },
+    { kind: 'cart', gx: 19, gz: 7, offsetX: 0.4, offsetZ: -0.3, rotY: -0.4, collides: true, radius: 0.42 },
     // Sayap Timur Selatan (21..23, 7..9)
     { kind: 'bed', gx: 21, gz: 9, offsetX: -0.35, offsetZ: 0.4, rotY: Math.PI / 2, collides: true, radius: 0.72 },
     { kind: 'overbed_table', gx: 22, gz: 9, offsetX: 0, offsetZ: 0.55, rotY: Math.PI, collides: true, radius: 0.4 },
     { kind: 'glb_file_cabinet', gx: 23, gz: 7, offsetX: 0.85, offsetZ: -0.2, rotY: -Math.PI / 2, collides: true, radius: 0.56 },
     // Long Corridor eerie hospital clutter (pushed cleanly to edges away from doors!)
-    { kind: 'wheelchair', gx: 9, gz: 5, offsetX: 0, offsetZ: -0.95, rotY: 0.4, collides: false },
-    { kind: 'cart', gx: 19, gz: 5, offsetX: 0, offsetZ: 0.95, rotY: -0.3, collides: false },
+    { kind: 'wheelchair', gx: 9, gz: 5, offsetX: 0, offsetZ: -0.95, rotY: 0.4, collides: true, radius: 0.42 },
+    { kind: 'cart', gx: 19, gz: 5, offsetX: 0, offsetZ: 0.95, rotY: -0.3, collides: true, radius: 0.42 },
   ],
   lamps: [
     // Long Corridor spine lights (dramatic receding perspective!)

@@ -337,6 +337,7 @@ export class HorrorGameEngine {
   private readonly raycastCenter = new THREE.Vector2(0, 0);
   private readonly raycastTargets: THREE.Object3D[] = [];
   private readonly tempColor = new THREE.Color();
+  private readonly drawerBox = new THREE.Box3();
   private cachedLockerPositions = LOCKER_DEFS.map((l) => ({
     x: l.x,
     z: l.z,
@@ -1700,13 +1701,25 @@ export class HorrorGameEngine {
 
         this.levelGroup.add(g);
         this.cullableProps.push({ group: g, wx: px, wz: pz });
-        if (p.collides && p.radius) {
-          this.staticColliders.push({
-            minX: px - p.radius,
-            maxX: px + p.radius,
-            minZ: pz - p.radius,
-            maxZ: pz + p.radius,
-          });
+        if (p.collides) {
+          // Exact world-space AABB matching the GLB model's real width, depth & rotation (no clipping edges!)
+          const propBox = new THREE.Box3().setFromObject(inst.root);
+          if (!propBox.isEmpty()) {
+            const pad = 0.04;
+            this.staticColliders.push({
+              minX: propBox.min.x + pad,
+              maxX: propBox.max.x - pad,
+              minZ: propBox.min.z + pad,
+              maxZ: propBox.max.z - pad,
+            });
+          } else if (p.radius) {
+            this.staticColliders.push({
+              minX: px - p.radius,
+              maxX: px + p.radius,
+              minZ: pz - p.radius,
+              maxZ: pz + p.radius,
+            });
+          }
         }
         continue;
       }
@@ -3819,6 +3832,22 @@ export class HorrorGameEngine {
         pushOut(this.lockers[i].aabb);
       }
 
+      // Open sliding GLB drawers (push player smoothly so open drawers never clip into camera/body!)
+      for (let i = 0; i < this.containers.length; i++) {
+        const c = this.containers[i];
+        if (c.openProgress > 0.12) {
+          this.drawerBox.setFromObject(c.drawerObj);
+          if (!this.drawerBox.isEmpty()) {
+            pushOut({
+              minX: this.drawerBox.min.x,
+              maxX: this.drawerBox.max.x,
+              minZ: this.drawerBox.min.z,
+              maxZ: this.drawerBox.max.z,
+            });
+          }
+        }
+      }
+
       // Closed / locked door leaves
       for (let i = 0; i < this.doors.length; i++) {
         const d = this.doors[i];
@@ -4315,6 +4344,7 @@ export class HorrorGameEngine {
 
     // Smooth slide animation for interactive GLB drawers + keep loot inside sliding WITH the drawer!
     const drawerPosScratch = new THREE.Vector3();
+    let anyDrawerMoving = false;
     this.containers.forEach((c) => {
       const target = c.isOpen ? 1 : 0;
       const prev = c.openProgress;
@@ -4322,8 +4352,14 @@ export class HorrorGameEngine {
       if (Math.abs(c.openProgress - prev) > 0.0002 || c.openProgress > 0.001) {
         c.drawerObj.position.z = c.baseZ + c.slideDist * c.openProgress;
         c.drawerObj.updateMatrixWorld(false);
+        if (c.isOpen && Math.abs(c.openProgress - prev) > 0.0005) anyDrawerMoving = true;
       }
     });
+    if (anyDrawerMoving && !this.isHiding) {
+      const pushed = this.resolveCollisions(this.px, this.pz, 0.36);
+      this.px = pushed.x;
+      this.pz = pushed.z;
+    }
     for (let i = 0; i < this.pickups.length; i++) {
       const p = this.pickups[i];
       if (!p.containerId || (p.collected && p.kind !== 'note')) continue;
