@@ -139,6 +139,8 @@ export interface HudSnapshot {
   floorNumber: number;
   floorTitle: string;
   floorSubtitle: string;
+  devDisableEnemy: boolean;
+  devFullbright: boolean;
   pointerLocked: boolean;
   muted: boolean;
   showBlueprint: boolean;

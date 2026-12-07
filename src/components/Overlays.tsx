@@ -32,10 +32,14 @@ interface TitleProps {
   difficulty: Difficulty;
   graphicsQuality: GraphicsQuality;
   floorId: FloorId;
+  devDisableEnemy: boolean;
+  devFullbright: boolean;
   muted: boolean;
   onSelectDifficulty: (d: Difficulty) => void;
   onSelectGraphics: (q: GraphicsQuality) => void;
   onSelectFloor: (f: FloorId) => void;
+  onToggleDevEnemy: () => void;
+  onToggleDevFullbright: () => void;
   onStart: () => void;
   onToggleMute: () => void;
 }
@@ -44,10 +48,14 @@ export const TitleOverlay: React.FC<TitleProps> = ({
   difficulty,
   graphicsQuality,
   floorId,
+  devDisableEnemy,
+  devFullbright,
   muted,
   onSelectDifficulty,
   onSelectGraphics,
   onSelectFloor,
+  onToggleDevEnemy,
+  onToggleDevFullbright,
   onStart,
   onToggleMute,
 }) => {
@@ -171,6 +179,33 @@ export const TitleOverlay: React.FC<TitleProps> = ({
           })}
         </div>
 
+        {/* DEV Mode Tools */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="font-mono-doc text-[10px] tracking-[0.18em] text-fuchsia-400/80 uppercase mr-1">
+            Dev:
+          </span>
+          <button
+            onClick={onToggleDevEnemy}
+            className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+              devDisableEnemy
+                ? 'border-fuchsia-400 bg-fuchsia-950/70 text-fuchsia-100'
+                : 'border-zinc-800 bg-black/45 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+            }`}
+          >
+            MUSUH: {devDisableEnemy ? 'MATI [F2]' : 'AKTIF'}
+          </button>
+          <button
+            onClick={onToggleDevFullbright}
+            className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+              devFullbright
+                ? 'border-yellow-400 bg-yellow-950/70 text-yellow-100'
+                : 'border-zinc-800 bg-black/45 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+            }`}
+          >
+            TERANG MAX: {devFullbright ? 'ON [F3]' : 'OFF'}
+          </button>
+        </div>
+
         {/* Bold Primary CTA */}
         <div className="mt-6 flex items-center gap-4">
           <button
@@ -208,6 +243,9 @@ interface PauseProps {
   onTitle: () => void;
   onToggleMute: () => void;
   onSelectGraphics: (q: GraphicsQuality) => void;
+  onToggleDevEnemy: () => void;
+  onToggleDevFullbright: () => void;
+  onDevUnlockAll: () => void;
 }
 
 export const PauseOverlay: React.FC<PauseProps> = ({
@@ -217,6 +255,9 @@ export const PauseOverlay: React.FC<PauseProps> = ({
   onTitle,
   onToggleMute,
   onSelectGraphics,
+  onToggleDevEnemy,
+  onToggleDevFullbright,
+  onDevUnlockAll,
 }) => {
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/72 backdrop-blur-xs p-4 pointer-events-auto">
@@ -282,6 +323,41 @@ export const PauseOverlay: React.FC<PauseProps> = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        {/* DEV Mode Controls */}
+        <div className="mt-3.5 border-t border-zinc-800 pt-3.5">
+          <div className="mb-2 font-mono-doc text-[10px] tracking-[0.2em] text-fuchsia-400/85 uppercase">
+            Mode Dev (Shortcut: F2 / F3 / F4)
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              onClick={onToggleDevEnemy}
+              className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                hud.devDisableEnemy
+                  ? 'border-fuchsia-400 bg-fuchsia-950/70 text-fuchsia-100'
+                  : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+              }`}
+            >
+              MUSUH: {hud.devDisableEnemy ? 'MATI' : 'AKTIF'}
+            </button>
+            <button
+              onClick={onToggleDevFullbright}
+              className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                hud.devFullbright
+                  ? 'border-yellow-400 bg-yellow-950/70 text-yellow-100'
+                  : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+              }`}
+            >
+              TERANG MAX: {hud.devFullbright ? 'ON' : 'OFF'}
+            </button>
+            <button
+              onClick={onDevUnlockAll}
+              className="font-mono-doc border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-[10px] tracking-[0.1em] text-emerald-200 hover:border-emerald-400 hover:text-white transition cursor-pointer"
+            >
+              BUKA SEMUA PINTU & TANGGA
+            </button>
           </div>
         </div>
 
