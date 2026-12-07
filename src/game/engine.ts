@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLB_ASSET_SPECS, GlbAssetKey, GlbAssetLibrary } from './assets';
+import { GlbAssetKey, GlbAssetLibrary } from './assets';
 import { HorrorAudioEngine } from './audio';
 import { HorrorEntity, SoundEvent } from './entity';
 import {
@@ -127,9 +127,11 @@ interface ContainerInstance {
   wz: number;
   isOpen: boolean;
   openProgress: number;
-  doorL: THREE.Object3D | null;
-  doorR: THREE.Object3D | null;
+  drawerObj: THREE.Object3D;
+  baseZ: number;
+  slideDist: number;
   hitMesh: THREE.Mesh;
+  insideAnchorLocal: THREE.Vector3 | null;
 }
 
 interface WorldLootAnchor {
@@ -1862,39 +1864,57 @@ export class HorrorGameEngine {
             glb_desk_corner: 'desk2_corner_weathered',
           };
           const assetKey = keyMap[p.kind];
-          const spec = GLB_ASSET_SPECS[assetKey];
           const inst = this.assetLib.instantiate(assetKey);
           g.add(inst.root);
           g.updateMatrixWorld(true);
-
-          let containerId: string | null = null;
-          if (spec.isContainer) {
-            containerId = `cnt_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${this.containers.length}`;
-            const hitBox = new THREE.Mesh(
-              new THREE.BoxGeometry(1.38, 1.02, 0.26),
-              new THREE.MeshBasicMaterial({ visible: false })
-            );
-            hitBox.position.set(0, 0.52, 0.38);
-            hitBox.userData = { interactType: 'container', id: containerId };
-            g.add(hitBox);
-            this.containers.push({
-              id: containerId,
-              label: spec.label,
-              wx: g.position.x,
-              wz: g.position.z,
-              isOpen: false,
-              openProgress: 0,
-              doorL: inst.doorL,
-              doorR: inst.doorR,
-              hitMesh: hitBox,
-            });
-          }
 
           const roomName = getRoomNameAt(p.gx, p.gz);
           const isLockedRoom = ROOM_ZONES.some(
             (r) => r.isLocked && p.gx >= r.minX && p.gx <= r.maxX && p.gz >= r.minZ && p.gz <= r.maxZ
           );
-          inst.anchors.forEach((a, aIdx) => {
+
+          // Register each individual sliding drawer with a thin front-face-only hitbox (never on desk top!)
+          inst.drawers.forEach((d, dIdx) => {
+            const containerId = `cnt_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${d.name}_${this.containers.length}`;
+            const hitBox = new THREE.Mesh(
+              new THREE.BoxGeometry(d.frontHitSize.x, d.frontHitSize.y, d.frontHitSize.z),
+              new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitBox.position.copy(d.frontHitCenter);
+            hitBox.userData = { interactType: 'container', id: containerId };
+            d.object.add(hitBox);
+
+            const drawerWorldCenter = d.frontHitCenter.clone().applyMatrix4(d.object.matrixWorld);
+            this.containers.push({
+              id: containerId,
+              label: `${d.label}`,
+              wx: drawerWorldCenter.x,
+              wz: drawerWorldCenter.z,
+              isOpen: false,
+              openProgress: 0,
+              drawerObj: d.object,
+              baseZ: d.baseZ,
+              slideDist: d.slideDist,
+              hitMesh: hitBox,
+              insideAnchorLocal: d.insideAnchorLocal,
+            });
+
+            if (d.insideAnchorLocal) {
+              const worldPos = d.insideAnchorLocal.clone().applyMatrix4(d.object.matrixWorld);
+              this.lootAnchors.push({
+                id: `anc_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${d.name}_${dIdx}`,
+                gx: p.gx,
+                gz: p.gz,
+                roomName,
+                isLockedRoom,
+                kind: 'inside',
+                containerId,
+                worldPos,
+              });
+            }
+          });
+
+          inst.surfaceAnchors.forEach((a, aIdx) => {
             const worldPos = a.localPos.clone().applyMatrix4(g.matrixWorld);
             this.lootAnchors.push({
               id: `anc_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${a.name}_${aIdx}`,
@@ -1902,8 +1922,8 @@ export class HorrorGameEngine {
               gz: p.gz,
               roomName,
               isLockedRoom,
-              kind: a.kind,
-              containerId: a.kind === 'inside' ? containerId : null,
+              kind: 'surface',
+              containerId: null,
               worldPos,
             });
           });
@@ -2716,18 +2736,16 @@ export class HorrorGameEngine {
       for (const c of this.containers) {
         c.isOpen = openCntSet.has(c.id);
         c.openProgress = c.isOpen ? 1 : 0;
-        if (c.doorL) c.doorL.rotation.y = -1.62 * c.openProgress;
-        if (c.doorR) c.doorR.rotation.y = 1.62 * c.openProgress;
-        c.hitMesh.position.z = c.isOpen ? -0.25 : 0.38;
+        c.drawerObj.position.z = c.baseZ + c.slideDist * c.openProgress;
+        c.drawerObj.updateMatrixWorld(false);
       }
       this.spawnRunPickups(new Set(saved.collectedItemIds), new Set(saved.readNoteIds));
     } else {
       for (const c of this.containers) {
         c.isOpen = false;
         c.openProgress = 0;
-        if (c.doorL) c.doorL.rotation.y = 0;
-        if (c.doorR) c.doorR.rotation.y = 0;
-        c.hitMesh.position.z = 0.38;
+        c.drawerObj.position.z = c.baseZ;
+        c.drawerObj.updateMatrixWorld(false);
       }
       this.fusesInstalled = 0;
       this.hasDoctorKey = false;
@@ -2888,9 +2906,8 @@ export class HorrorGameEngine {
       for (const c of cached.containers) {
         c.isOpen = false;
         c.openProgress = 0;
-        if (c.doorL) c.doorL.rotation.y = 0;
-        if (c.doorR) c.doorR.rotation.y = 0;
-        c.hitMesh.position.z = 0.38;
+        c.drawerObj.position.z = c.baseZ;
+        c.drawerObj.updateMatrixWorld(false);
       }
     });
     this.currentFloorId = this.startFloorId;
@@ -3498,13 +3515,11 @@ export class HorrorGameEngine {
 
   private interactContainer(c: ContainerInstance): void {
     c.isOpen = !c.isOpen;
-    // Move hitMesh behind shelf when open so items inside can be aimed & picked up effortlessly!
-    c.hitMesh.position.z = c.isOpen ? -0.25 : 0.38;
     this.audio.playDoorCreak(c.isOpen, 0, 0);
     this.emitSound({
       x: c.wx,
       z: c.wz,
-      radius: 7.5,
+      radius: 7.0,
       priority: 4,
       kind: 'door',
     });
@@ -4245,13 +4260,34 @@ export class HorrorGameEngine {
       lk.doorPivot.rotation.y = lk.doorAngle;
     });
 
-    // Smooth hinge animation for interactive GLB file cabinets
+    // Smooth slide animation for interactive GLB drawers + keep loot inside sliding WITH the drawer!
+    const drawerPosScratch = new THREE.Vector3();
     this.containers.forEach((c) => {
       const target = c.isOpen ? 1 : 0;
-      c.openProgress += (target - c.openProgress) * Math.min(1, dt * 8.5);
-      if (c.doorL) c.doorL.rotation.y = -1.62 * c.openProgress;
-      if (c.doorR) c.doorR.rotation.y = 1.62 * c.openProgress;
+      const prev = c.openProgress;
+      c.openProgress += (target - c.openProgress) * Math.min(1, dt * 9.5);
+      if (Math.abs(c.openProgress - prev) > 0.0002 || c.openProgress > 0.001) {
+        c.drawerObj.position.z = c.baseZ + c.slideDist * c.openProgress;
+        c.drawerObj.updateMatrixWorld(false);
+      }
     });
+    for (let i = 0; i < this.pickups.length; i++) {
+      const p = this.pickups[i];
+      if (!p.containerId || (p.collected && p.kind !== 'note')) continue;
+      const cnt = this.containers.find((c) => c.id === p.containerId);
+      if (cnt && cnt.insideAnchorLocal) {
+        drawerPosScratch.copy(cnt.insideAnchorLocal).applyMatrix4(cnt.drawerObj.matrixWorld);
+        const liftY =
+          p.kind === 'note'
+            ? 0.012
+            : p.kind === 'doctor_key'
+              ? 0.025
+              : p.kind === 'bottle'
+                ? 0.1
+                : 0.075;
+        p.group.position.set(drawerPosScratch.x, drawerPosScratch.y + liftY, drawerPosScratch.z);
+      }
+    }
 
     const targetBreaker = this.powerActivated ? 0.68 : -0.65;
     this.breakerAngle += (targetBreaker - this.breakerAngle) * Math.min(1, dt * 7);
@@ -4693,7 +4729,7 @@ export class HorrorGameEngine {
         prompt: {
           key: 'E',
           label: c.isOpen ? `Tutup ${c.label}` : `Buka ${c.label}`,
-          sublabel: c.isOpen ? 'Tutup kembali pintu lemari' : 'Periksa isi di dalamnya',
+          sublabel: c.isOpen ? 'Dorong laci kembali masuk' : 'Tarik laci untuk memeriksa isinya',
         },
         execute: () => this.interactContainer(c),
       };
