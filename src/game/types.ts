@@ -142,6 +142,7 @@ export interface HudSnapshot {
   floorSubtitle: string;
   devDisableEnemy: boolean;
   devFullbright: boolean;
+  devUnlimitedStamina: boolean;
   pointerLocked: boolean;
   muted: boolean;
   showBlueprint: boolean;

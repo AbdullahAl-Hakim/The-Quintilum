@@ -264,6 +264,7 @@ export class HorrorGameEngine {
   private stairCooldown = 0;
   private devDisableEnemy = false;
   private devFullbright = false;
+  private devUnlimitedStamina = false;
   private showBlueprint = false;
   private pointerLocked = false;
   private activeNote: LoreNote | null = null;
@@ -2623,6 +2624,22 @@ export class HorrorGameEngine {
     this.emitHud();
   }
 
+  public toggleDevUnlimitedStamina(): void {
+    this.devUnlimitedStamina = !this.devUnlimitedStamina;
+    if (this.devUnlimitedStamina) {
+      this.stamina = 100;
+      this.staminaExhausted = false;
+    }
+    this.showToast(
+      this.devUnlimitedStamina
+        ? 'DEV: Lari Unlimited (Stamina Penuh) AKTIF'
+        : 'DEV: Stamina Normal',
+      this.devUnlimitedStamina ? 'success' : 'neutral',
+      2.6
+    );
+    this.emitHud();
+  }
+
   private applyDevLighting(): void {
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (this.devFullbright) {
@@ -3247,6 +3264,10 @@ export class HorrorGameEngine {
     if (code === 'F4') {
       e.preventDefault();
       this.devUnlockAll();
+    }
+    if (code === 'F5') {
+      e.preventDefault();
+      this.toggleDevUnlimitedStamina();
     }
     if (code === 'KeyM') this.toggleBlueprint();
     if (code === 'KeyC') {
@@ -4008,7 +4029,10 @@ export class HorrorGameEngine {
       this.isSprinting = wantsSprint && this.stamina > 0;
       const effCrouch = (this.isCrouching || crouchHold) && !this.isSprinting;
 
-      if (this.isSprinting && inputLen > 0.05) {
+      if (this.devUnlimitedStamina) {
+        this.stamina = 100;
+        this.staminaExhausted = false;
+      } else if (this.isSprinting && inputLen > 0.05) {
         this.stamina = Math.max(0, this.stamina - 24 * dt);
         if (this.stamina <= 0) {
           this.staminaExhausted = true;
@@ -4914,6 +4938,7 @@ export class HorrorGameEngine {
       floorSubtitle: ACTIVE_FLOOR.subtitle,
       devDisableEnemy: this.devDisableEnemy,
       devFullbright: this.devFullbright,
+      devUnlimitedStamina: this.devUnlimitedStamina,
       pointerLocked: this.pointerLocked,
       muted: this.audio.isMuted(),
       showBlueprint: this.showBlueprint,

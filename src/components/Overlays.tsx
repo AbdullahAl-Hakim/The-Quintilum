@@ -35,12 +35,14 @@ interface TitleProps {
   floorId: FloorId;
   devDisableEnemy: boolean;
   devFullbright: boolean;
+  devUnlimitedStamina: boolean;
   muted: boolean;
   onSelectDifficulty: (d: Difficulty) => void;
   onSelectGraphics: (q: GraphicsQuality) => void;
   onSelectFloor: (f: FloorId) => void;
   onToggleDevEnemy: () => void;
   onToggleDevFullbright: () => void;
+  onToggleDevUnlimitedStamina: () => void;
   onStart: () => void;
   onToggleMute: () => void;
 }
@@ -51,12 +53,14 @@ export const TitleOverlay: React.FC<TitleProps> = ({
   floorId,
   devDisableEnemy,
   devFullbright,
+  devUnlimitedStamina,
   muted,
   onSelectDifficulty,
   onSelectGraphics,
   onSelectFloor,
   onToggleDevEnemy,
   onToggleDevFullbright,
+  onToggleDevUnlimitedStamina,
   onStart,
   onToggleMute,
 }) => {
@@ -210,6 +214,16 @@ export const TitleOverlay: React.FC<TitleProps> = ({
           >
             TERANG MAX: {devFullbright ? 'ON [F3]' : 'OFF'}
           </button>
+          <button
+            onClick={onToggleDevUnlimitedStamina}
+            className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+              devUnlimitedStamina
+                ? 'border-cyan-400 bg-cyan-950/70 text-cyan-100'
+                : 'border-zinc-800 bg-black/45 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+            }`}
+          >
+            LARI UNLIMITED: {devUnlimitedStamina ? 'ON [F5]' : 'OFF'}
+          </button>
         </div>
 
         {/* Bold Primary CTA */}
@@ -251,6 +265,7 @@ interface PauseProps {
   onSelectGraphics: (q: GraphicsQuality) => void;
   onToggleDevEnemy: () => void;
   onToggleDevFullbright: () => void;
+  onToggleDevUnlimitedStamina: () => void;
   onDevUnlockAll: () => void;
 }
 
@@ -263,6 +278,7 @@ export const PauseOverlay: React.FC<PauseProps> = ({
   onSelectGraphics,
   onToggleDevEnemy,
   onToggleDevFullbright,
+  onToggleDevUnlimitedStamina,
   onDevUnlockAll,
 }) => {
   return (
@@ -335,7 +351,7 @@ export const PauseOverlay: React.FC<PauseProps> = ({
         {/* DEV Mode Controls */}
         <div className="mt-3.5 border-t border-zinc-800 pt-3.5">
           <div className="mb-2 font-mono-doc text-[10px] tracking-[0.2em] text-fuchsia-400/85 uppercase">
-            Mode Dev (Shortcut: F2 / F3 / F4)
+            Mode Dev (Shortcut: F2 / F3 / F4 / F5)
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
@@ -357,6 +373,16 @@ export const PauseOverlay: React.FC<PauseProps> = ({
               }`}
             >
               TERANG MAX: {hud.devFullbright ? 'ON' : 'OFF'}
+            </button>
+            <button
+              onClick={onToggleDevUnlimitedStamina}
+              className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                hud.devUnlimitedStamina
+                  ? 'border-cyan-400 bg-cyan-950/70 text-cyan-100'
+                  : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+              }`}
+            >
+              LARI UNLIMITED: {hud.devUnlimitedStamina ? 'ON' : 'OFF'}
             </button>
             <button
               onClick={onDevUnlockAll}

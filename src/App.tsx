@@ -91,12 +91,14 @@ export function App() {
           floorId={hud.floorId}
           devDisableEnemy={hud.devDisableEnemy}
           devFullbright={hud.devFullbright}
+          devUnlimitedStamina={hud.devUnlimitedStamina}
           muted={hud.muted}
           onSelectDifficulty={handleSelectDifficulty}
           onSelectGraphics={handleSelectGraphics}
           onSelectFloor={handleSelectFloor}
           onToggleDevEnemy={() => engineRef.current?.toggleDevDisableEnemy()}
           onToggleDevFullbright={() => engineRef.current?.toggleDevFullbright()}
+          onToggleDevUnlimitedStamina={() => engineRef.current?.toggleDevUnlimitedStamina()}
           onStart={handleStart}
           onToggleMute={() => engineRef.current?.toggleMute()}
         />
@@ -172,6 +174,7 @@ export function App() {
           onSelectGraphics={handleSelectGraphics}
           onToggleDevEnemy={() => engineRef.current?.toggleDevDisableEnemy()}
           onToggleDevFullbright={() => engineRef.current?.toggleDevFullbright()}
+          onToggleDevUnlimitedStamina={() => engineRef.current?.toggleDevUnlimitedStamina()}
           onDevUnlockAll={() => engineRef.current?.devUnlockAll()}
         />
       )}
