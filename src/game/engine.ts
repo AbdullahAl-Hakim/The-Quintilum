@@ -64,6 +64,28 @@ interface StairwellZone {
   rotY: number;    // 0 for East ('down'), Math.PI for West ('up')
 }
 
+interface CachedFloorScene {
+  group: THREE.Group;
+  staticColliders: AABB[];
+  stairwells: StairwellZone[];
+  doors: DoorInstance[];
+  doorMap: Map<string, DoorInstance>;
+  lockers: LockerInstance[];
+  ceilingLamps: CeilingLamp[];
+  lampLightPool: THREE.PointLight[];
+  fuseSlotMeshes: THREE.Mesh[];
+  fuseLedMats: THREE.MeshBasicMaterial[];
+  breakerPivot: THREE.Group | null;
+  fuseBoxLight: THREE.PointLight | null;
+  fuseBoxHit: THREE.Mesh | null;
+  conduitMat: THREE.MeshBasicMaterial | null;
+  exitLeftDoor: THREE.Mesh | null;
+  exitRightDoor: THREE.Mesh | null;
+  exitLight: THREE.PointLight | null;
+  freedomLight: THREE.PointLight | null;
+  cachedLockerPositions: { x: number; z: number; roomId: string }[];
+}
+
 interface DoorInstance {
   id: string;
   gx: number;
@@ -161,20 +183,21 @@ export class HorrorGameEngine {
   private ceilingLamps: CeilingLamp[] = [];
   private lampLightPool: THREE.PointLight[] = [];
   private activeLampPoolCount = 3;
-  private freedomLight!: THREE.PointLight;
+  private freedomLight: THREE.PointLight | null = null;
 
-  // Fuse box & Exit Gate meshes
+  // Fuse box & Exit Gate meshes (null on open-stairwell floors like Floor 3!)
   private fuseSlotMeshes: THREE.Mesh[] = [];
   private fuseLedMats: THREE.MeshBasicMaterial[] = [];
-  private breakerPivot!: THREE.Group;
+  private breakerPivot: THREE.Group | null = null;
   private breakerAngle = -0.65;
-  private fuseBoxLight!: THREE.PointLight;
-  private fuseBoxHit!: THREE.Mesh;
-  private conduitMat!: THREE.MeshBasicMaterial;
-  private exitLeftDoor!: THREE.Mesh;
-  private exitRightDoor!: THREE.Mesh;
-  private exitLight!: THREE.PointLight;
+  private fuseBoxLight: THREE.PointLight | null = null;
+  private fuseBoxHit: THREE.Mesh | null = null;
+  private conduitMat: THREE.MeshBasicMaterial | null = null;
+  private exitLeftDoor: THREE.Mesh | null = null;
+  private exitRightDoor: THREE.Mesh | null = null;
+  private exitLight: THREE.PointLight | null = null;
   private exitOpenOffset = 0;
+  private floorSceneCache = new Map<FloorId, CachedFloorScene>();
 
   // World instances
   private staticColliders: AABB[] = [];
@@ -387,11 +410,11 @@ export class HorrorGameEngine {
     this.dustPoints = this.buildDustParticles();
     this.scene.add(this.dustPoints);
 
-    // Build static hospital architecture & props
+    // Build static hospital architecture & props (cached per floor for 0ms glitch-free swaps!)
     this.levelGroup = new THREE.Group();
     this.dynamicGroup = new THREE.Group();
-    this.scene.add(this.levelGroup, this.dynamicGroup);
-    this.buildStaticHospital();
+    this.scene.add(this.dynamicGroup);
+    this.activateCachedFloorScene(this.currentFloorId);
 
     // Instantiate Entity 09
     this.entity = new HorrorEntity(this.textures.fabricDirtyMap);
@@ -593,32 +616,41 @@ export class HorrorGameEngine {
   }
 
   /**
-   * Builds continuous U-Turn Switchback School Stairwells (2 parallel flights + 180° Mid-Landing Bordes)
-   * Canonical local space:
-   *   lx = 0..1.4 : Upper vestibule (lz < 0, ly = 0) & Lower vestibule (lz > 0, ly = -3.5)
-   *   lx = 1.4..5.8 : Flight 1 North (lz = -4.1..-0.2, ly = 0 -> -1.75) & Flight 2 South (lz = +0.2..+4.1, ly = -1.75 -> -3.5)
-   *   lx = 5.8..8.4 : Mid-Landing Bordes Tengah (lz = -4.1..+4.1, ly = -1.75)
+   * Builds centered continuous U-Turn Switchback School Stairwells (2 parallel flights + 180° Bordes Tengah)
+   * Tightly centered right in the middle of the stairwell archway (width = 3.7m):
+   *   lx = 0..1.4 : Upper vestibule (lz = -1.72..-0.10, ly = 0) & Lower vestibule (lz = +0.10..+1.72, ly = -3.5)
+   *   lx = 1.4..5.8 : Flight 1 North-center (lz = -1.72..-0.10, ly = 0 -> -1.75) & Flight 2 South-center (lz = +0.10..+1.72, ly = -1.75 -> -3.5)
+   *   lx = 5.8..8.3 : Mid-Landing Bordes Tengah (lz = -1.8..+1.8, ly = -1.75)
    */
   private buildSchoolStairwells(): void {
     const concreteMat = new THREE.MeshStandardMaterial({
-      color: 0x454c4e,
-      roughness: 0.88,
-      metalness: 0.08,
+      map: this.textures.floorMap,
+      color: 0x8b9496,
+      roughness: 0.85,
+      metalness: 0.1,
     });
     const stepNosMat = new THREE.MeshStandardMaterial({
-      color: 0x262b2c,
-      roughness: 0.72,
-      metalness: 0.25,
+      color: 0xd9a832, // High-contrast yellow safety anti-slip nosing strip!
+      roughness: 0.55,
+      metalness: 0.2,
+    });
+    const stepDarkEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0x1c2022,
+      roughness: 0.8,
     });
     const shaftWallMat = new THREE.MeshStandardMaterial({
       map: this.textures.wallMap,
-      color: 0x7a8078,
-      roughness: 0.9,
+      color: 0x868c84,
+      roughness: 0.88,
+    });
+    const shaftCeilMat = new THREE.MeshStandardMaterial({
+      map: this.textures.ceilingMap,
+      roughness: 0.92,
     });
     const railMat = new THREE.MeshStandardMaterial({
-      color: 0x627073,
-      roughness: 0.42,
-      metalness: 0.78,
+      color: 0x74858a,
+      roughness: 0.38,
+      metalness: 0.82,
     });
 
     const addSchoolStaircase = (zone: StairwellZone) => {
@@ -627,120 +659,136 @@ export class HorrorGameEngine {
       g.position.set(zone.originX, zone.yOffset, zone.originZ);
       g.rotation.y = zone.rotY;
 
-      // 1. Upper Entry Landing slab (lx: 0..1.4, lz: -4.2..+0.15, ly = 0)
-      const upperLanding = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.24, 4.35), concreteMat);
-      upperLanding.position.set(0.72, -0.12, -2.02);
+      const flightW = 1.62;
+      const halfShaft = 1.85; // total stairwell width = 3.7m (perfectly centered in doorway!)
+
+      // 1. Upper Entry Landing slab (lx: 0..1.4, lz: -1.8..+0.08, ly = 0)
+      const upperLanding = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.22, 1.9), concreteMat);
+      upperLanding.position.set(0.72, -0.11, -0.86);
       upperLanding.receiveShadow = true;
       g.add(upperLanding);
 
-      // Entry ramp bridge from doorway center (lz = -1.5..+1.5) to upper landing
-      const doorBridge = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.24, 1.5), concreteMat);
-      doorBridge.position.set(0.72, -0.12, 0.75);
-      g.add(doorBridge);
-
-      // 2. Lower Floor Landing slab (lx: 0..1.45, lz: -0.15..+4.2, ly = -3.5)
-      const lowerLanding = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 4.35), concreteMat);
-      lowerLanding.position.set(0.72, -3.62, 2.02);
+      // 2. Lower Floor Landing slab (lx: 0..1.45, lz: -0.08..+1.8, ly = -3.5)
+      const lowerLanding = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 1.9), concreteMat);
+      lowerLanding.position.set(0.72, -3.61, 0.86);
       lowerLanding.receiveShadow = true;
       g.add(lowerLanding);
 
-      // 3. Flight 1 (Ruas 1 — North side, 10 concrete steps going East from ly = 0 -> -1.75)
+      // 3. Flight 1 (Ruas 1 — North-center, 10 concrete steps going East ly = 0 -> -1.75)
       const steps = 10;
       const runTotal = 4.4;
       const stepRun = runTotal / steps;
       const stepRise = 1.75 / steps;
-      const flightW = 3.85;
       for (let i = 0; i < steps; i++) {
         const sx = 1.4 + (i + 0.5) * stepRun;
         const sy = -(i + 1) * stepRise;
-        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.04, 0.24, flightW), concreteMat);
-        stepMesh.position.set(sx, sy - 0.12, -2.12);
+        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.04, 0.22, flightW), concreteMat);
+        stepMesh.position.set(sx, sy - 0.11, -0.92);
         stepMesh.receiveShadow = true;
-        const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, flightW), stepNosMat);
-        nosing.position.set(sx - stepRun * 0.48, sy + 0.005, -2.12);
-        g.add(stepMesh, nosing);
+        const riser = new THREE.Mesh(new THREE.BoxGeometry(0.04, stepRise, flightW), stepDarkEdgeMat);
+        riser.position.set(sx - stepRun * 0.49, sy + stepRise * 0.5, -0.92);
+        const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.025, flightW - 0.06), stepNosMat);
+        nosing.position.set(sx - stepRun * 0.44, sy + 0.008, -0.92);
+        g.add(stepMesh, riser, nosing);
       }
 
-      // 4. Mid-Landing / Bordes Tengah (lx: 5.8..8.45, lz: -4.2..+4.2, ly = -1.75)
-      const bordes = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.28, 8.4), concreteMat);
-      bordes.position.set(7.12, -1.89, 0);
+      // 4. Mid-Landing / Bordes Tengah (lx: 5.8..8.35, lz: -1.8..+1.8, ly = -1.75)
+      const bordes = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.26, halfShaft * 2), concreteMat);
+      bordes.position.set(7.08, -1.88, 0);
       bordes.receiveShadow = true;
       g.add(bordes);
 
-      // 5. Flight 2 (Ruas 2 — South side, 10 concrete steps going West from ly = -1.75 -> -3.50)
+      // 5. Flight 2 (Ruas 2 — South-center, 10 concrete steps going West ly = -1.75 -> -3.50)
       for (let i = 0; i < steps; i++) {
         const sx = 5.8 - (i + 0.5) * stepRun;
         const sy = -1.75 - (i + 1) * stepRise;
-        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.04, 0.24, flightW), concreteMat);
-        stepMesh.position.set(sx, sy - 0.12, 2.12);
+        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.04, 0.22, flightW), concreteMat);
+        stepMesh.position.set(sx, sy - 0.11, 0.92);
         stepMesh.receiveShadow = true;
-        const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, flightW), stepNosMat);
-        nosing.position.set(sx + stepRun * 0.48, sy + 0.005, 2.12);
-        g.add(stepMesh, nosing);
+        const riser = new THREE.Mesh(new THREE.BoxGeometry(0.04, stepRise, flightW), stepDarkEdgeMat);
+        riser.position.set(sx + stepRun * 0.49, sy + stepRise * 0.5, 0.92);
+        const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.025, flightW - 0.06), stepNosMat);
+        nosing.position.set(sx + stepRun * 0.44, sy + 0.008, 0.92);
+        g.add(stepMesh, riser, nosing);
       }
 
-      // 6. Center Concrete Divider Wall & School Metal Handrails (lz = 0, lx = 1.2..5.8)
-      const dividerWall = new THREE.Mesh(new THREE.BoxGeometry(4.65, 5.2, 0.26), shaftWallMat);
-      dividerWall.position.set(3.52, -1.5, 0);
-      g.add(dividerWall);
-
-      // Sloped steel handrails along Flight 1 (North) and Flight 2 (South)
+      // 6. Sleek School Center Metal Railing (open sightlines — NO giant blocking wall!)
       const railLen = Math.hypot(runTotal, 1.75);
       const slopeAng = Math.atan2(1.75, runTotal);
+      // Flight 1 center handrail + vertical balusters
       const rail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 6), railMat);
       rail1.rotation.z = Math.PI / 2 - slopeAng;
-      rail1.position.set(3.6, -0.88 + 0.92, -0.22);
+      rail1.position.set(3.6, -0.88 + 0.92, -0.07);
+      // Flight 2 center handrail + vertical balusters
       const rail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 6), railMat);
       rail2.rotation.z = Math.PI / 2 + slopeAng;
-      rail2.position.set(3.6, -2.62 + 0.92, 0.22);
+      rail2.position.set(3.6, -2.62 + 0.92, 0.07);
       g.add(rail1, rail2);
+
+      for (let p = 0; p <= 5; p++) {
+        const px = 1.4 + (p / 5) * runTotal;
+        const y1 = -1.75 * (p / 5);
+        const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.95, 6), railMat);
+        post1.position.set(px, y1 + 0.47, -0.07);
+        const y2 = -1.75 - 1.75 * (1 - p / 5);
+        const post2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.95, 6), railMat);
+        post2.position.set(px, y2 + 0.47, 0.07);
+        g.add(post1, post2);
+      }
+
+      // Upper balcony safety guardrail on right side (lx = 0.05..1.4, lz = +0.08..+1.75 at ly = 0)
+      const guardBar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), railMat);
+      guardBar.rotation.z = Math.PI / 2;
+      guardBar.position.set(0.7, 0.92, 0.08);
+      const guardMid = guardBar.clone();
+      guardMid.position.y = 0.5;
+      const guardPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6), railMat);
+      guardPost.position.set(0.06, 0.47, 0.08);
+      g.add(guardBar, guardMid, guardPost);
 
       // Outer wall handrails
       const rail1Out = rail1.clone();
-      rail1Out.position.z = -4.02;
+      rail1Out.position.z = -halfShaft + 0.1;
       const rail2Out = rail2.clone();
-      rail2Out.position.z = 4.02;
+      rail2Out.position.z = halfShaft - 0.1;
       g.add(rail1Out, rail2Out);
 
-      // 7. Full-Height Enclosed Stairwell Shaft Walls (-3.7m to +3.6m)
+      // 7. Tight Enclosed Stairwell Shaft Walls (-3.7m to +3.6m) + Textured Ceiling
       const shaftH = 7.4;
       const shaftY = -0.05;
-      // Back wall behind Bordes Tengah (lx = 8.45)
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, shaftH, 8.6), shaftWallMat);
-      backWall.position.set(8.5, shaftY, 0);
-      // North & South outer shaft walls (lz = -4.25 & +4.25)
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, shaftH, halfShaft * 2 + 0.3), shaftWallMat);
+      backWall.position.set(8.42, shaftY, 0);
       const northShaft = new THREE.Mesh(new THREE.BoxGeometry(8.6, shaftH, 0.24), shaftWallMat);
-      northShaft.position.set(4.25, shaftY, -4.25);
+      northShaft.position.set(4.25, shaftY, -halfShaft - 0.08);
       const southShaft = northShaft.clone();
-      southShaft.position.z = 4.25;
-      // Ceiling slab at +3.5m & bottom slab at -3.5m
-      const topSlab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.2, 8.6), concreteMat);
+      southShaft.position.z = halfShaft + 0.08;
+      const topSlab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.2, halfShaft * 2 + 0.3), shaftCeilMat);
       topSlab.position.set(4.25, 3.55, 0);
       // Warm stairwell wall lamp on Bordes back wall
       const lampBar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.22, 1.15),
+        new THREE.BoxGeometry(0.12, 0.2, 1.3),
         new THREE.MeshBasicMaterial({ color: 0xffd28a })
       );
-      lampBar.position.set(8.34, 0.55, 0);
-      // Directional school stairwell sign at Bordes Tengah!
+      lampBar.position.set(8.26, 0.45, 0);
+      // Unobstructed directional school stairwell sign at Bordes Tengah!
       const upNum = zone.mode === 'down' ? ACTIVE_FLOOR.floorNumber : ACTIVE_FLOOR.floorNumber + 1;
       const downNum = zone.mode === 'down' ? ACTIVE_FLOOR.floorNumber - 1 : ACTIVE_FLOOR.floorNumber;
       const signTex = this.textures.makeRoomSign(
         `↑ LANTAI ${upNum}   |   ↓ LANTAI ${downNum}`,
-        'TANGGA DARURAT • BORDES TENGAH',
+        'TANGGA UTAMA • BORDES TENGAH',
         '#c28238'
       );
       const signMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.6, 0.65),
+        new THREE.PlaneGeometry(2.5, 0.62),
         new THREE.MeshBasicMaterial({ map: signTex })
       );
-      signMesh.position.set(8.36, -0.35, 0);
+      signMesh.position.set(8.28, -0.35, 0);
       signMesh.rotation.y = -Math.PI / 2;
 
       g.add(backWall, northShaft, southShaft, topSlab, lampBar, signMesh);
       this.levelGroup.add(g);
 
-      // 8. Static AABB Colliders in World Space (Center divider wall & Bordes back wall!)
+      // 8. Static AABB Colliders in World Space
       const addLocalBoxCollider = (minLx: number, maxLx: number, minLz: number, maxLz: number) => {
         if (zone.rotY === 0) {
           this.staticColliders.push({
@@ -759,16 +807,17 @@ export class HorrorGameEngine {
         }
       };
 
-      // Center divider wall between Flight 1 & Flight 2
-      addLocalBoxCollider(1.25, 5.85, -0.22, 0.22);
-      // Back wall behind Bordes Tengah
-      addLocalBoxCollider(8.38, 8.7, -4.3, 4.3);
-      // Safety barrier on South side of upper entry vestibule so player goes via Flight 1 (North) first!
+      // Center railing divider between Flight 1 & Flight 2
+      addLocalBoxCollider(1.25, 5.82, -0.14, 0.14);
+      // Back wall behind Bordes Tengah + North/South stairwell shaft walls
+      addLocalBoxCollider(8.28, 8.65, -halfShaft - 0.2, halfShaft + 0.2);
+      addLocalBoxCollider(0.0, 8.65, -halfShaft - 0.25, -halfShaft + 0.05);
+      addLocalBoxCollider(0.0, 8.65, halfShaft - 0.05, halfShaft + 0.25);
+      // Upper/Lower entry balcony guardrail so player enters the right flight!
       if (zone.mode === 'down') {
-        addLocalBoxCollider(0.0, 1.35, 1.35, 4.2);
+        addLocalBoxCollider(0.0, 1.4, 0.06, halfShaft);
       } else {
-        // Safety barrier on North side of lower entry vestibule so player enters Flight 2 (South) going up!
-        addLocalBoxCollider(0.0, 1.35, -4.2, -1.35);
+        addLocalBoxCollider(0.0, 1.4, -halfShaft, -0.06);
       }
     };
 
@@ -784,7 +833,7 @@ export class HorrorGameEngine {
       });
     }
 
-    // West Upward Stairwell at STAIR_UP_GRID (e.g. Floor 2 connecting back to Floor 3!)
+    // West Upward Stairwell at STAIR_UP_GRID
     if (STAIR_UP_GRID) {
       const su = gridToWorld(STAIR_UP_GRID.x, STAIR_UP_GRID.z);
       addSchoolStaircase({
@@ -1109,6 +1158,19 @@ export class HorrorGameEngine {
   }
 
   private buildFuseBoxAndExit(): void {
+    // Open-stairwell floors (like Floor 3) have NO iron gate or fuse box blocking the stairs!
+    if (!ACTIVE_FLOOR.hasExitGate) {
+      this.breakerPivot = null;
+      this.fuseBoxLight = null;
+      this.fuseBoxHit = null;
+      this.conduitMat = null;
+      this.exitLeftDoor = null;
+      this.exitRightDoor = null;
+      this.exitLight = null;
+      this.freedomLight = null;
+      return;
+    }
+
     // 1. PANEL SEKERING (supports any cardinal wall via FUSE_BOX_FACING!)
     const fp = gridToWorld(FUSE_BOX_GRID.x, FUSE_BOX_GRID.z);
     const panelGroup = new THREE.Group();
@@ -1217,9 +1279,12 @@ export class HorrorGameEngine {
     this.fuseBoxLight.position.set(fp.x + pOffX + lOffX, 2.05, fp.z + pOffZ + lOffZ);
     this.levelGroup.add(panelGroup, this.fuseBoxLight);
 
-    // Visual power conduit pipe running from Fuse Box toward Exit Gate
+    // Visual power conduit pipe routed cleanly HIGH ABOVE the door frame (y = 2.95, never across the doorway!)
     const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
     this.conduitMat = new THREE.MeshBasicMaterial({ color: 0x5c201a });
+    const riser = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.35, 8), this.conduitMat);
+    riser.position.set(fp.x + pOffX, 2.28, fp.z + pOffZ);
+    this.levelGroup.add(riser);
     if (EXIT_FACING === 'W' || EXIT_FACING === 'E') {
       const conduitLen = Math.max(1.2, Math.abs(ep.z - fp.z));
       const conduit = new THREE.Mesh(
@@ -1227,7 +1292,7 @@ export class HorrorGameEngine {
         this.conduitMat
       );
       conduit.rotation.x = Math.PI / 2;
-      conduit.position.set(fp.x + pOffX + (EXIT_FACING === 'W' ? 0.06 : -0.06), 1.65, (fp.z + ep.z) / 2);
+      conduit.position.set(fp.x + pOffX, 2.95, (fp.z + ep.z) / 2);
       this.levelGroup.add(conduit);
     } else {
       const conduitLen = Math.max(1.2, Math.abs(ep.x - fp.x));
@@ -1236,7 +1301,7 @@ export class HorrorGameEngine {
         this.conduitMat
       );
       conduit.rotation.z = Math.PI / 2;
-      conduit.position.set((fp.x + ep.x) / 2, 1.65, fp.z + pOffZ + 0.06);
+      conduit.position.set((fp.x + ep.x) / 2, 2.95, fp.z + pOffZ);
       this.levelGroup.add(conduit);
     }
 
@@ -1580,18 +1645,18 @@ export class HorrorGameEngine {
           break;
         }
         case 'decon_arch': {
-          // Clinical decontamination booth portal arch
-          const postL = new THREE.Mesh(new THREE.BoxGeometry(0.24, WALL_HEIGHT, 0.38), steelMat);
-          postL.position.set(-1.32, WALL_HEIGHT / 2, 0);
+          // Full 2-tile wide (6.0m) clinical decontamination portal arch flush against both corridor walls!
+          const postL = new THREE.Mesh(new THREE.BoxGeometry(0.28, WALL_HEIGHT, 0.42), steelMat);
+          postL.position.set(-2.86, WALL_HEIGHT / 2, 0);
           const postR = postL.clone();
-          postR.position.x = 1.32;
-          const beam = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.32, 0.42), darkMetal);
+          postR.position.x = 2.86;
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.34, 0.46), darkMetal);
           beam.position.set(0, WALL_HEIGHT - 0.18, 0);
           const strip = new THREE.Mesh(
-            new THREE.BoxGeometry(2.2, 0.06, 0.44),
+            new THREE.BoxGeometry(5.2, 0.07, 0.48),
             new THREE.MeshBasicMaterial({ color: 0x4de6c2 })
           );
-          strip.position.set(0, WALL_HEIGHT - 0.36, 0);
+          strip.position.set(0, WALL_HEIGHT - 0.38, 0);
           g.add(postL, postR, beam, strip);
           break;
         }
@@ -1818,29 +1883,91 @@ export class HorrorGameEngine {
     }
   }
 
-  private clearStaticLevel(): void {
-    while (this.levelGroup.children.length > 0) {
-      this.levelGroup.remove(this.levelGroup.children[0]);
+  private activateCachedFloorScene(floorId: FloorId): void {
+    // Hide currently visible floor group (0ms, no geometry destroy!)
+    if (this.levelGroup) {
+      this.levelGroup.visible = false;
     }
+
+    const cached = this.floorSceneCache.get(floorId);
+    if (cached) {
+      this.levelGroup = cached.group;
+      this.levelGroup.visible = true;
+      this.staticColliders = cached.staticColliders;
+      this.stairwells = cached.stairwells;
+      this.doors = cached.doors;
+      this.doorMap = cached.doorMap;
+      this.lockers = cached.lockers;
+      this.ceilingLamps = cached.ceilingLamps;
+      this.lampLightPool = cached.lampLightPool;
+      this.fuseSlotMeshes = cached.fuseSlotMeshes;
+      this.fuseLedMats = cached.fuseLedMats;
+      this.breakerPivot = cached.breakerPivot;
+      this.fuseBoxLight = cached.fuseBoxLight;
+      this.fuseBoxHit = cached.fuseBoxHit;
+      this.conduitMat = cached.conduitMat;
+      this.exitLeftDoor = cached.exitLeftDoor;
+      this.exitRightDoor = cached.exitRightDoor;
+      this.exitLight = cached.exitLight;
+      this.freedomLight = cached.freedomLight;
+      this.cachedLockerPositions = cached.cachedLockerPositions;
+      return;
+    }
+
+    // First time visiting this floor: build once and cache in GPU memory!
+    const newGroup = new THREE.Group();
+    this.scene.add(newGroup);
+    this.levelGroup = newGroup;
     this.staticColliders = [];
     this.stairwells = [];
     this.doors = [];
-    this.doorMap.clear();
+    this.doorMap = new Map();
     this.lockers = [];
     this.ceilingLamps = [];
     this.lampLightPool = [];
     this.fuseSlotMeshes = [];
     this.fuseLedMats = [];
-  }
-
-  private rebuildActiveFloorGeometry(): void {
-    this.clearStaticLevel();
+    this.breakerPivot = null;
+    this.fuseBoxLight = null;
+    this.fuseBoxHit = null;
+    this.conduitMat = null;
+    this.exitLeftDoor = null;
+    this.exitRightDoor = null;
+    this.exitLight = null;
+    this.freedomLight = null;
     this.cachedLockerPositions = LOCKER_DEFS.map((l) => ({
       x: l.x,
       z: l.z,
       roomId: l.roomId,
     }));
+
     this.buildStaticHospital();
+
+    this.floorSceneCache.set(floorId, {
+      group: newGroup,
+      staticColliders: this.staticColliders,
+      stairwells: this.stairwells,
+      doors: this.doors,
+      doorMap: this.doorMap,
+      lockers: this.lockers,
+      ceilingLamps: this.ceilingLamps,
+      lampLightPool: this.lampLightPool,
+      fuseSlotMeshes: this.fuseSlotMeshes,
+      fuseLedMats: this.fuseLedMats,
+      breakerPivot: this.breakerPivot,
+      fuseBoxLight: this.fuseBoxLight,
+      fuseBoxHit: this.fuseBoxHit,
+      conduitMat: this.conduitMat,
+      exitLeftDoor: this.exitLeftDoor,
+      exitRightDoor: this.exitRightDoor,
+      exitLight: this.exitLight,
+      freedomLight: this.freedomLight,
+      cachedLockerPositions: this.cachedLockerPositions,
+    });
+  }
+
+  private rebuildActiveFloorGeometry(): void {
+    this.activateCachedFloorScene(this.currentFloorId);
   }
 
   private clearDynamicRunObjects(): void {
@@ -2137,10 +2264,10 @@ export class HorrorGameEngine {
     this.powerActivated = true;
     this.exitUnlockProgress = 1;
     this.exitOpen = true;
-    this.conduitMat.color.setHex(0x3cf0a5);
-    this.fuseBoxLight.color.setHex(0x52ebb3);
-    this.exitLight.color.setHex(0x36f59e);
-    this.freedomLight.intensity = 2.2;
+    if (this.conduitMat) this.conduitMat.color.setHex(0x3cf0a5);
+    if (this.fuseBoxLight) this.fuseBoxLight.color.setHex(0x52ebb3);
+    if (this.exitLight) this.exitLight.color.setHex(0x36f59e);
+    if (this.freedomLight) this.freedomLight.intensity = 2.2;
     this.showToast('DEV: Semua pintu & gerbang tangga TERBUKA!', 'success', 3.2);
     this.emitHud();
   }
@@ -2234,16 +2361,20 @@ export class HorrorGameEngine {
     this.fuseLedMats.forEach((mat, i) => {
       mat.color.setHex(i < this.fusesInstalled ? 0x36f5b0 : 0xcc2b22);
     });
-    this.conduitMat.color.setHex(
-      this.powerActivated ? 0x3cf0a5 : this.fusesInstalled >= this.fusesTotal ? 0xe8a832 : 0x5c201a
-    );
-    this.fuseBoxLight.color.setHex(this.fusesInstalled >= this.fusesTotal ? 0x52ebb3 : 0xff9b3d);
-    this.exitLight.color.setHex(this.exitOpen ? 0x36f59e : 0xff2c22);
-    this.freedomLight.intensity = this.exitOpen ? 2.2 : 0;
+    if (this.conduitMat) {
+      this.conduitMat.color.setHex(
+        this.powerActivated ? 0x3cf0a5 : this.fusesInstalled >= this.fusesTotal ? 0xe8a832 : 0x5c201a
+      );
+    }
+    if (this.fuseBoxLight) {
+      this.fuseBoxLight.color.setHex(this.fusesInstalled >= this.fusesTotal ? 0x52ebb3 : 0xff9b3d);
+    }
+    if (this.exitLight) this.exitLight.color.setHex(this.exitOpen ? 0x36f59e : 0xff2c22);
+    if (this.freedomLight) this.freedomLight.intensity = this.exitOpen ? 2.2 : 0;
     this.breakerAngle = this.powerActivated ? 0.68 : -0.65;
-    this.breakerPivot.rotation.x = this.breakerAngle;
-    this.exitLeftDoor.position.x = -TILE_SIZE * 0.25 - this.exitOpenOffset;
-    this.exitRightDoor.position.x = TILE_SIZE * 0.25 + this.exitOpenOffset;
+    if (this.breakerPivot) this.breakerPivot.rotation.x = this.breakerAngle;
+    if (this.exitLeftDoor) this.exitLeftDoor.position.x = -TILE_SIZE * 0.25 - this.exitOpenOffset;
+    if (this.exitRightDoor) this.exitRightDoor.position.x = TILE_SIZE * 0.25 + this.exitOpenOffset;
 
     // Position player with MILLIMETER-EXACT continuity inside the destination school stairwell!
     if (stairRel) {
@@ -2292,6 +2423,18 @@ export class HorrorGameEngine {
     this.entity.reset();
     this.entity.root.visible = !this.devDisableEnemy;
     this.applyDevLighting();
+
+    // CRITICAL ZERO-GLITCH SYNC: immediately sync camera, flashlight & pooled lights in this EXACT frame!
+    this.camera.position.set(this.px, this.py, this.pz);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.flashlight.position.set(this.px, this.py - 0.1, this.pz);
+    const flFx = -Math.sin(this.yaw) * Math.cos(this.pitch);
+    const flFy = Math.sin(this.pitch);
+    const flFz = -Math.cos(this.yaw) * Math.cos(this.pitch);
+    this.flashlightTarget.position.set(this.px + flFx * 10, this.py + flFy * 10, this.pz + flFz * 10);
+    this.flashlightFill.position.copy(this.camera.position);
+    this.updateDustAndLamps(0, 50, false);
 
     this.showToast(`MEMASUKI ${ACTIVE_FLOOR.title}`, 'success', 4.5);
     this.emitHud();
@@ -2410,16 +2553,15 @@ export class HorrorGameEngine {
     if (this.freedomLight) this.freedomLight.intensity = 0;
     this.breakerAngle = -0.65;
 
-    // Reset fuse panel & exit gate visuals
+    // Reset fuse panel & exit gate visuals (guarded for open-stairwell floors)
     this.fuseSlotMeshes.forEach((m) => (m.visible = false));
     this.fuseLedMats.forEach((m) => m.color.setHex(0xcc2b22));
-    this.breakerPivot.rotation.x = this.breakerAngle;
-    this.conduitMat.color.setHex(0x5c201a);
-    this.fuseBoxLight.color.setHex(0xff9b3d);
-    this.exitLight.color.setHex(0xff2c22);
-    const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
-    this.exitLeftDoor.position.x = ep.x - TILE_SIZE * 0.25;
-    this.exitRightDoor.position.x = ep.x + TILE_SIZE * 0.25;
+    if (this.breakerPivot) this.breakerPivot.rotation.x = this.breakerAngle;
+    if (this.conduitMat) this.conduitMat.color.setHex(0x5c201a);
+    if (this.fuseBoxLight) this.fuseBoxLight.color.setHex(0xff9b3d);
+    if (this.exitLight) this.exitLight.color.setHex(0xff2c22);
+    if (this.exitLeftDoor) this.exitLeftDoor.position.x = -TILE_SIZE * 0.25;
+    if (this.exitRightDoor) this.exitRightDoor.position.x = TILE_SIZE * 0.25;
 
     // Reset all doors
     this.doors.forEach((d) => {
@@ -2441,13 +2583,9 @@ export class HorrorGameEngine {
       l.hitMesh.visible = true;
     });
 
-    // Discovery map: reveal Lobi Utama at start
+    // Discovery map: reveal spawn room at start
     this.initDiscoveredGrid();
-    for (let z = 16; z <= 20; z++) {
-      for (let x = 7; x <= 13; x++) {
-        this.discoveredTiles[z][x] = true;
-      }
-    }
+    this.markDiscoveredAround(PLAYER_SPAWN_GRID.x, PLAYER_SPAWN_GRID.z, 2);
 
     // Spawn randomized run items + entity reset
     this.spawnRunPickups();
@@ -2996,8 +3134,8 @@ export class HorrorGameEngine {
       });
 
       if (this.fusesInstalled >= this.fusesTotal) {
-        this.conduitMat.color.setHex(0xe8a832);
-        this.fuseBoxLight.color.setHex(0x52ebb3);
+        if (this.conduitMat) this.conduitMat.color.setHex(0xe8a832);
+        if (this.fuseBoxLight) this.fuseBoxLight.color.setHex(0x52ebb3);
         this.showToast('Semua sekering terpasang! Tarik tuas daya [E]!', 'success', 4.5);
       } else {
         this.showToast(
@@ -3012,7 +3150,7 @@ export class HorrorGameEngine {
     if (this.fusesInstalled >= this.fusesTotal && !this.powerActivated) {
       this.powerActivated = true;
       this.exitUnlockProgress = 0;
-      this.conduitMat.color.setHex(0x3cf0a5);
+      if (this.conduitMat) this.conduitMat.color.setHex(0x3cf0a5);
       this.audio.playPowerSwitch();
       this.screenShake = 0.45;
       this.showToast(
@@ -3208,8 +3346,8 @@ export class HorrorGameEngine {
         }
       }
 
-      // Sealed Exit Gate (becomes open passage when exitOpen === true!)
-      if (!this.exitOpen) {
+      // Sealed Exit Gate (only on floors with hasExitGate === true!)
+      if (ACTIVE_FLOOR.hasExitGate && !this.exitOpen) {
         const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
         if (EXIT_FACING === 'W' || EXIT_FACING === 'E') {
           const gateX = ep.x + (EXIT_FACING === 'W' ? -TILE_SIZE / 2 + 0.24 : TILE_SIZE / 2 - 0.24);
@@ -3526,9 +3664,9 @@ export class HorrorGameEngine {
           const lz = sw.rotY === 0 ? this.pz - sw.originZ : sw.originZ - this.pz;
           if (lx < 0 || lx > 8.6 || Math.abs(lz) > 4.3) continue;
 
-          if (sw.mode === 'down' && this.exitOpen) {
-            // Player walked down Flight 1 -> rounded 180° Bordes Tengah -> entered Flight 2 (lz > 0.65)!
-            if (lx > 5.4 && lz > 0.65) {
+          if (sw.mode === 'down' && (!ACTIVE_FLOOR.hasExitGate || this.exitOpen)) {
+            // Player walked down Flight 1 -> rounded 180° Bordes Tengah -> entered Flight 2 (lz > 0.35)!
+            if (lx > 5.4 && lz > 0.35) {
               if (ACTIVE_FLOOR.nextFloorId) {
                 this.swapToFloor(ACTIVE_FLOOR.nextFloorId, 'from_above', {
                   lx,
@@ -3538,17 +3676,8 @@ export class HorrorGameEngine {
                 });
                 return;
               }
-              // Final floor bottom of Flight 2 triggers Victory!
-              if (lx < 2.2 && lz > 0.5) {
-                this.phase = 'victory';
-                this.showBlueprint = false;
-                this.exitPointerLock();
-                this.audio.playExitUnlocked();
-                this.emitHud();
-                return;
-              }
             }
-            if (!ACTIVE_FLOOR.nextFloorId && lx < 2.4 && lz > 0.5) {
+            if (!ACTIVE_FLOOR.nextFloorId && lx < 2.2 && lz > 0.25) {
               this.phase = 'victory';
               this.showBlueprint = false;
               this.exitPointerLock();
@@ -3557,8 +3686,8 @@ export class HorrorGameEngine {
               return;
             }
           } else if (sw.mode === 'up' && ACTIVE_FLOOR.prevFloorId) {
-            // Player walked UP Flight 2 -> rounded 180° Bordes Tengah -> entered Flight 1 (lz < -0.65)!
-            if (lx > 5.4 && lz < -0.65) {
+            // Player walked UP Flight 2 -> rounded 180° Bordes Tengah -> entered Flight 1 (lz < -0.35)!
+            if (lx > 5.4 && lz < -0.35) {
               this.swapToFloor(ACTIVE_FLOOR.prevFloorId, 'from_below', {
                 lx,
                 lz,
@@ -3672,23 +3801,22 @@ export class HorrorGameEngine {
 
     const targetBreaker = this.powerActivated ? 0.68 : -0.65;
     this.breakerAngle += (targetBreaker - this.breakerAngle) * Math.min(1, dt * 7);
-    this.breakerPivot.rotation.x = this.breakerAngle;
+    if (this.breakerPivot) this.breakerPivot.rotation.x = this.breakerAngle;
 
-    if (this.powerActivated && !this.exitOpen) {
+    if (ACTIVE_FLOOR.hasExitGate && this.powerActivated && !this.exitOpen) {
       this.exitUnlockProgress = Math.min(1, this.exitUnlockProgress + dt / cfg.exitUnlockDuration);
-      // Slight shudder while unlocking
       if (this.exitUnlockProgress >= 1) {
         this.exitOpen = true;
-        this.exitLight.color.setHex(0x36f59e);
+        if (this.exitLight) this.exitLight.color.setHex(0x36f59e);
         this.audio.playExitUnlocked();
         this.showToast('TANGGA TURUN TERBUKA! LARI KE KORIDOR TIMUR!', 'success', 6.0);
       }
     }
-    if (this.exitOpen) {
-      this.freedomLight.intensity = 2.2;
+    if (ACTIVE_FLOOR.hasExitGate && this.exitOpen) {
+      if (this.freedomLight) this.freedomLight.intensity = 2.2;
       this.exitOpenOffset = Math.min(TILE_SIZE * 0.48, this.exitOpenOffset + dt * 1.4);
-      this.exitLeftDoor.position.x = -TILE_SIZE * 0.25 - this.exitOpenOffset;
-      this.exitRightDoor.position.x = TILE_SIZE * 0.25 + this.exitOpenOffset;
+      if (this.exitLeftDoor) this.exitLeftDoor.position.x = -TILE_SIZE * 0.25 - this.exitOpenOffset;
+      if (this.exitRightDoor) this.exitRightDoor.position.x = TILE_SIZE * 0.25 + this.exitOpenOffset;
     }
 
     // Subtle idle float/shimmer on pickups (keeps keys & fuses gently legible without floating away from tables)
@@ -3993,13 +4121,17 @@ export class HorrorGameEngine {
     const px = this.px;
     const pz = this.pz;
 
-    const fp = gridToWorld(FUSE_BOX_GRID.x, FUSE_BOX_GRID.z);
-    if ((fp.x - px) * (fp.x - px) + (fp.z - pz) * (fp.z - pz) < maxDistSq) {
-      targets.push(this.fuseBoxHit);
+    if (this.fuseBoxHit) {
+      const fp = gridToWorld(FUSE_BOX_GRID.x, FUSE_BOX_GRID.z);
+      if ((fp.x - px) * (fp.x - px) + (fp.z - pz) * (fp.z - pz) < maxDistSq) {
+        targets.push(this.fuseBoxHit);
+      }
     }
-    const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
-    if ((ep.x - px) * (ep.x - px) + (ep.z - pz) * (ep.z - pz) < maxDistSq + 4) {
-      targets.push(this.exitLeftDoor, this.exitRightDoor);
+    if (this.exitLeftDoor && this.exitRightDoor) {
+      const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
+      if ((ep.x - px) * (ep.x - px) + (ep.z - pz) * (ep.z - pz) < maxDistSq + 4) {
+        targets.push(this.exitLeftDoor, this.exitRightDoor);
+      }
     }
     for (let i = 0; i < this.doors.length; i++) {
       const d = this.doors[i];

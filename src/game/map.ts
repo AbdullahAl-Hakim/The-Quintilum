@@ -67,6 +67,7 @@ export interface FloorConfig {
   keyLabel: string;
   lockedRoomLabel: string;
   exitLabel: string;
+  hasExitGate: boolean;
   width: number;
   height: number;
   rawMap: string[];
@@ -113,6 +114,7 @@ export const FLOOR_3_CONFIG: FloorConfig = {
   keyLabel: 'Kartu Akses Lab L3',
   lockedRoomLabel: 'Ruang Kontrol',
   exitLabel: 'Tangga Turun (Lantai 2)',
+  hasExitGate: false,
   width: 25,
   height: 15,
   rawMap: [
@@ -123,7 +125,7 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     '#....#.#.........#.#....#', // 04
     '#....#.#.........#.######', // 05
     '##D###.#.........#.#....#', // 06
-    '#....#.D.........D.E....#', // 07 E(19,7) -> Tangga Turun ke Lantai 2!
+    '#....#.D.........D......#', // 07 Open Stairwell Archway (19,7) -> Tangga Sekolah ke Lantai 2!
     '#....#.#.........#.#....#', // 08
     '#....#.#.........#.######', // 09
     '#....#.#.........#.#....#', // 10
@@ -170,7 +172,7 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     { gx: 6, gz: 12, facing: 'E', title: '← GUDANG KIMIA', subtitle: 'REAGEN BERBAHAYA', style: 'warning', height: 2.25 },
     { gx: 18, gz: 2, facing: 'W', title: 'GUDANG KIMIA →', subtitle: 'PENYIMPANAN TIMUR', style: 'warning', height: 2.25 },
     { gx: 18, gz: 12, facing: 'W', title: 'RUANG KONTROL →', subtitle: 'TERKUNCI • KARTU AKSES L3', style: 'warning', height: 2.25 },
-    { gx: 18, gz: 8, facing: 'W', title: 'TANGGA TURUN →', subtitle: 'PASANG 4 SEKERING DI PANEL', style: 'exit', height: 2.3 },
+    { gx: 18, gz: 8, facing: 'W', title: 'TANGGA TURUN →', subtitle: 'AKSES TERBUKA KE LANTAI 2', style: 'exit', height: 2.3 },
     { gx: 8, gz: 13, facing: 'N', title: 'KORIDOR MELINGKAR', subtitle: 'SEKTOR LAB LANTAI 3', style: 'clinical', height: 2.25 },
     { gx: 16, gz: 1, facing: 'S', title: 'KORIDOR MELINGKAR', subtitle: 'AKSES TANGGA TIMUR →', style: 'clinical', height: 2.25 },
   ],
@@ -184,10 +186,10 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     { kind: 'crt_desk', gx: 12, gz: 9, offsetX: 0, offsetZ: 0.35, rotY: Math.PI, collides: true, radius: 0.68 },
     { kind: 'cart', gx: 10, gz: 7, offsetX: -0.3, offsetZ: 0.4, rotY: 0.4, collides: false },
     { kind: 'cart', gx: 14, gz: 7, offsetX: 0.3, offsetZ: -0.4, rotY: -0.3, collides: false },
-    { kind: 'decon_arch', gx: 10, gz: 1, offsetX: 0, offsetZ: 0.5, rotY: Math.PI / 2, collides: false },
-    { kind: 'decon_arch', gx: 14, gz: 1, offsetX: 0, offsetZ: 0.5, rotY: Math.PI / 2, collides: false },
-    { kind: 'decon_arch', gx: 10, gz: 13, offsetX: 0, offsetZ: -0.5, rotY: Math.PI / 2, collides: false },
-    { kind: 'decon_arch', gx: 14, gz: 13, offsetX: 0, offsetZ: -0.5, rotY: Math.PI / 2, collides: false },
+    { kind: 'decon_arch', gx: 10, gz: 1, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
+    { kind: 'decon_arch', gx: 14, gz: 1, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
+    { kind: 'decon_arch', gx: 10, gz: 12, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
+    { kind: 'decon_arch', gx: 14, gz: 12, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
     { kind: 'server_rack', gx: 2, gz: 1, offsetX: 0, offsetZ: -0.7, rotY: 0, collides: true, radius: 0.58 },
     { kind: 'server_rack', gx: 3, gz: 1, offsetX: 0, offsetZ: -0.7, rotY: 0, collides: true, radius: 0.58 },
     { kind: 'server_rack', gx: 4, gz: 1, offsetX: 0.3, offsetZ: -0.7, rotY: 0, collides: true, radius: 0.58 },
@@ -266,6 +268,7 @@ export const FLOOR_2_CONFIG: FloorConfig = {
   keyLabel: 'Kartu Akses Bangsal L2',
   lockedRoomLabel: 'Ruang Isolasi',
   exitLabel: 'Tangga Turun (Basement)',
+  hasExitGate: true,
   width: 29,
   height: 11,
   rawMap: [
