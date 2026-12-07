@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLB_ASSET_SPECS, GlbAssetKey, GlbAssetLibrary } from './assets';
 import { HorrorAudioEngine } from './audio';
 import { HorrorEntity, SoundEvent } from './entity';
 import {
@@ -73,6 +74,8 @@ interface CachedFloorScene {
   doors: DoorInstance[];
   doorMap: Map<string, DoorInstance>;
   lockers: LockerInstance[];
+  containers: ContainerInstance[];
+  lootAnchors: WorldLootAnchor[];
   ceilingLamps: CeilingLamp[];
   lampLightPool: THREE.PointLight[];
   fuseSlotMeshes: THREE.Mesh[];
@@ -117,6 +120,29 @@ interface LockerInstance {
   aabb: AABB;
 }
 
+interface ContainerInstance {
+  id: string;
+  label: string;
+  wx: number;
+  wz: number;
+  isOpen: boolean;
+  openProgress: number;
+  doorL: THREE.Object3D | null;
+  doorR: THREE.Object3D | null;
+  hitMesh: THREE.Mesh;
+}
+
+interface WorldLootAnchor {
+  id: string;
+  gx: number;
+  gz: number;
+  roomName: string;
+  isLockedRoom: boolean;
+  kind: 'inside' | 'surface';
+  containerId: string | null;
+  worldPos: THREE.Vector3;
+}
+
 interface PickupInstance {
   id: string;
   kind: 'fuse' | 'doctor_key' | 'battery' | 'bottle' | 'medkit' | 'note';
@@ -128,6 +154,7 @@ interface PickupInstance {
   baseY: number;
   note?: LoreNote;
   roomName: string;
+  containerId?: string | null;
 }
 
 interface CeilingLamp {
@@ -166,6 +193,7 @@ export class HorrorGameEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private textures: TextureBundle;
+  private assetLib: GlbAssetLibrary;
   private audio: HorrorAudioEngine;
   private entity: HorrorEntity;
 
@@ -208,6 +236,8 @@ export class HorrorGameEngine {
   private doors: DoorInstance[] = [];
   private doorMap = new Map<string, DoorInstance>();
   private lockers: LockerInstance[] = [];
+  private containers: ContainerInstance[] = [];
+  private lootAnchors: WorldLootAnchor[] = [];
   private pickups: PickupInstance[] = [];
   private thrownBottles: ThrownBottle[] = [];
   private glassShards: GlassShard[] = [];
@@ -220,7 +250,14 @@ export class HorrorGameEngine {
   private currentFloorId: FloorId = 'floor3';
   private floorStates: Partial<Record<FloorId, FloorRuntimeState>> = {};
   private floorItemCache: Partial<
-    Record<FloorId, { items: SpawnedItemDef[]; keyRoomName: string; totalNotes: number }>
+    Record<
+      FloorId,
+      {
+        items: (SpawnedItemDef & { anchorWorldPos?: { x: number; y: number; z: number }; containerId?: string | null })[];
+        keyRoomName: string;
+        totalNotes: number;
+      }
+    >
   > = {};
   private stairCooldown = 0;
   private showBlueprint = false;
@@ -367,8 +404,9 @@ export class HorrorGameEngine {
     this.hemiLight = new THREE.HemisphereLight(0x3a4d54, 0x161a18, 0.4);
     this.scene.add(this.hemiLight);
 
-    // Textures & Audio
+    // Textures, GLB 3D Asset Library & Audio
     this.textures = createTextureBundle();
+    this.assetLib = new GlbAssetLibrary();
     this.audio = new HorrorAudioEngine();
 
     // Dynamic Flashlight (Warm tungsten beam with optimized 512x512 shadows + subtle volumetric cone)
@@ -416,6 +454,20 @@ export class HorrorGameEngine {
     this.dynamicGroup = new THREE.Group();
     this.scene.add(this.dynamicGroup);
     this.activateCachedFloorScene(this.currentFloorId);
+
+    // Preload 3D GLB furniture assets (108KB total -> loads in ~20ms) and hot-swap cached floor meshes + loot anchors!
+    this.assetLib.preloadAll().then(() => {
+      if (this.disposed) return;
+      this.floorSceneCache.forEach((cached) => {
+        this.scene.remove(cached.group);
+      });
+      this.floorSceneCache.clear();
+      this.floorItemCache = {};
+      this.activateCachedFloorScene(this.currentFloorId);
+      if (this.phase === 'playing') {
+        this.spawnRunPickups();
+      }
+    });
 
     // Instantiate Entity 09
     this.entity = new HorrorEntity(this.textures.fabricDirtyMap);
@@ -1794,6 +1846,67 @@ export class HorrorGameEngine {
           g.add(mainPipe, subPipe, flangeL, flangeR, valve);
           break;
         }
+        case 'glb_file_cabinet':
+        case 'glb_bookcase':
+        case 'glb_desk':
+        case 'glb_desk_corner': {
+          const keyMap: Record<
+            'glb_file_cabinet' | 'glb_bookcase' | 'glb_desk' | 'glb_desk_corner',
+            GlbAssetKey
+          > = {
+            glb_file_cabinet: 'file_cabinet_larger',
+            glb_bookcase: 'book_case_with_back',
+            glb_desk: 'desk2_alt3_weathered',
+            glb_desk_corner: 'desk2_corner_weathered',
+          };
+          const assetKey = keyMap[p.kind];
+          const spec = GLB_ASSET_SPECS[assetKey];
+          const inst = this.assetLib.instantiate(assetKey);
+          g.add(inst.root);
+          g.updateMatrixWorld(true);
+
+          let containerId: string | null = null;
+          if (spec.isContainer) {
+            containerId = `cnt_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${this.containers.length}`;
+            const hitBox = new THREE.Mesh(
+              new THREE.BoxGeometry(1.38, 1.02, 0.26),
+              new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitBox.position.set(0, 0.52, 0.38);
+            hitBox.userData = { interactType: 'container', id: containerId };
+            g.add(hitBox);
+            this.containers.push({
+              id: containerId,
+              label: spec.label,
+              wx: g.position.x,
+              wz: g.position.z,
+              isOpen: false,
+              openProgress: 0,
+              doorL: inst.doorL,
+              doorR: inst.doorR,
+              hitMesh: hitBox,
+            });
+          }
+
+          const roomName = getRoomNameAt(p.gx, p.gz);
+          const isLockedRoom = ROOM_ZONES.some(
+            (r) => r.isLocked && p.gx >= r.minX && p.gx <= r.maxX && p.gz >= r.minZ && p.gz <= r.maxZ
+          );
+          inst.anchors.forEach((a, aIdx) => {
+            const worldPos = a.localPos.clone().applyMatrix4(g.matrixWorld);
+            this.lootAnchors.push({
+              id: `anc_${ACTIVE_FLOOR.id}_${p.gx}_${p.gz}_${a.name}_${aIdx}`,
+              gx: p.gx,
+              gz: p.gz,
+              roomName,
+              isLockedRoom,
+              kind: a.kind,
+              containerId: a.kind === 'inside' ? containerId : null,
+              worldPos,
+            });
+          });
+          break;
+        }
         case 'stair_down': {
           // Descending concrete staircase in East stairwell (Tangga Turun -> Lantai 2)
           const stairMat = new THREE.MeshStandardMaterial({ color: 0x3b4447, roughness: 0.85 });
@@ -2051,6 +2164,8 @@ export class HorrorGameEngine {
       this.doors = cached.doors;
       this.doorMap = cached.doorMap;
       this.lockers = cached.lockers;
+      this.containers = cached.containers;
+      this.lootAnchors = cached.lootAnchors;
       this.ceilingLamps = cached.ceilingLamps;
       this.lampLightPool = cached.lampLightPool;
       this.fuseSlotMeshes = cached.fuseSlotMeshes;
@@ -2076,6 +2191,8 @@ export class HorrorGameEngine {
     this.doors = [];
     this.doorMap = new Map();
     this.lockers = [];
+    this.containers = [];
+    this.lootAnchors = [];
     this.ceilingLamps = [];
     this.lampLightPool = [];
     this.fuseSlotMeshes = [];
@@ -2103,6 +2220,8 @@ export class HorrorGameEngine {
       doors: this.doors,
       doorMap: this.doorMap,
       lockers: this.lockers,
+      containers: this.containers,
+      lootAnchors: this.lootAnchors,
       ceilingLamps: this.ceilingLamps,
       lampLightPool: this.lampLightPool,
       fuseSlotMeshes: this.fuseSlotMeshes,
@@ -2121,6 +2240,20 @@ export class HorrorGameEngine {
 
   private rebuildActiveFloorGeometry(): void {
     this.activateCachedFloorScene(this.currentFloorId);
+
+    // Preload 3D GLB furniture assets (108KB total -> loads in ~20ms) and hot-swap cached floor meshes + loot anchors!
+    this.assetLib.preloadAll().then(() => {
+      if (this.disposed) return;
+      this.floorSceneCache.forEach((cached) => {
+        this.scene.remove(cached.group);
+      });
+      this.floorSceneCache.clear();
+      this.floorItemCache = {};
+      this.activateCachedFloorScene(this.currentFloorId);
+      if (this.phase === 'playing') {
+        this.spawnRunPickups();
+      }
+    });
   }
 
   private clearDynamicRunObjects(): void {
@@ -2137,7 +2270,87 @@ export class HorrorGameEngine {
     this.clearDynamicRunObjects();
     let cached = this.floorItemCache[this.currentFloorId];
     if (!cached) {
-      cached = generateRunItems(this.difficulty);
+      const raw = generateRunItems(this.difficulty);
+      const assignedItems: (SpawnedItemDef & {
+        anchorWorldPos?: { x: number; y: number; z: number };
+        containerId?: string | null;
+      })[] = raw.items.map((it) => ({ ...it }));
+      let resolvedKeyRoomName = raw.keyRoomName;
+
+      // Randomly bind items to GLB furniture anchors (inside file cabinets, on bookcases, on weathered desks!)
+      if (this.lootAnchors.length > 0) {
+        const shuffledAnchors = [...this.lootAnchors].sort(() => Math.random() - 0.5);
+        const usedAnchorIds = new Set<string>();
+        const isLockedGrid = (gx: number, gz: number) =>
+          ROOM_ZONES.some(
+            (r) => r.isLocked && gx >= r.minX && gx <= r.maxX && gz >= r.minZ && gz <= r.maxZ
+          );
+
+        const pickAnchor = (preferInside: boolean, lockedOnly: boolean): WorldLootAnchor | null => {
+          const candidates = shuffledAnchors.filter(
+            (a) => !usedAnchorIds.has(a.id) && a.isLockedRoom === lockedOnly
+          );
+          if (candidates.length === 0) return null;
+          const preferred = candidates.filter((a) =>
+            preferInside ? a.kind === 'inside' : a.kind === 'surface'
+          );
+          const chosen = preferred.length > 0 ? preferred[0] : candidates[0];
+          usedAnchorIds.add(chosen.id);
+          return chosen;
+        };
+
+        for (const item of assignedItems) {
+          const origLocked = isLockedGrid(item.gx, item.gz);
+          // Fuses, keys, medkits & most batteries prefer INSIDE interactive cabinets; notes & bottles prefer surfaces!
+          const preferInside =
+            item.kind === 'fuse' ||
+            item.kind === 'doctor_key' ||
+            item.kind === 'medkit' ||
+            (item.kind === 'battery' && Math.random() < 0.72);
+          const anchor = pickAnchor(preferInside, origLocked);
+          if (anchor) {
+            const liftY =
+              item.kind === 'note'
+                ? 0.012
+                : item.kind === 'doctor_key'
+                  ? 0.025
+                  : item.kind === 'bottle'
+                    ? 0.1
+                    : 0.075;
+            item.anchorWorldPos = {
+              x: anchor.worldPos.x,
+              y: anchor.worldPos.y + liftY,
+              z: anchor.worldPos.z,
+            };
+            item.containerId = anchor.containerId;
+            item.gx = anchor.gx;
+            item.gz = anchor.gz;
+            item.roomName = anchor.roomName;
+            if (item.kind === 'doctor_key') {
+              resolvedKeyRoomName = anchor.roomName;
+            }
+          }
+        }
+
+        // Sync Lore Note clue text if key moved into a different room's cabinet/desk!
+        if (resolvedKeyRoomName !== raw.keyRoomName) {
+          for (const item of assignedItems) {
+            if (item.kind === 'note' && item.note) {
+              item.note = {
+                ...item.note,
+                body: item.note.body.map((line) => line.replace(raw.keyRoomName, resolvedKeyRoomName)),
+                highlight: item.note.highlight
+                  ? item.note.highlight
+                      .replace(raw.keyRoomName.toUpperCase(), resolvedKeyRoomName.toUpperCase())
+                      .replace(raw.keyRoomName, resolvedKeyRoomName)
+                  : item.note.highlight,
+              };
+            }
+          }
+        }
+      }
+
+      cached = { items: assignedItems, keyRoomName: resolvedKeyRoomName, totalNotes: raw.totalNotes };
       this.floorItemCache[this.currentFloorId] = cached;
     }
     const { items, keyRoomName, totalNotes } = cached;
@@ -2187,15 +2400,16 @@ export class HorrorGameEngine {
 
     items.forEach((item) => {
       const tp = gridToWorld(item.gx, item.gz);
-      const wx = tp.x + item.offsetX;
-      const wz = tp.z + item.offsetZ;
+      const wx = item.anchorWorldPos ? item.anchorWorldPos.x : tp.x + item.offsetX;
+      const wy = item.anchorWorldPos ? item.anchorWorldPos.y : item.y;
+      const wz = item.anchorWorldPos ? item.anchorWorldPos.z : tp.z + item.offsetZ;
 
-      if (item.y >= 0.72) {
+      if (!item.anchorWorldPos && item.y >= 0.72) {
         ensureStand(wx, wz, item.y - 0.02, `${item.gx},${item.gz}`);
       }
 
       const g = new THREE.Group();
-      g.position.set(wx, item.y, wz);
+      g.position.set(wx, wy, wz);
       let glowMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial | undefined;
 
       if (item.kind === 'fuse') {
@@ -2342,9 +2556,10 @@ export class HorrorGameEngine {
         group: g,
         hitMesh,
         glowMat,
-        baseY: item.y,
+        baseY: wy,
         note: item.note,
         roomName: item.roomName,
+        containerId: item.containerId ?? null,
       });
     });
   }
@@ -2377,6 +2592,7 @@ export class HorrorGameEngine {
       exitOpen: this.exitOpen,
       unlockedDoorIds: this.doors.filter((d) => d.unlocked).map((d) => d.id),
       openDoorIds: this.doors.filter((d) => d.isOpen).map((d) => d.id),
+      openContainerIds: this.containers.filter((c) => c.isOpen).map((c) => c.id),
       collectedItemIds: this.pickups.filter((p) => p.collected).map((p) => p.id),
       readNoteIds: Array.from(this.readNoteIds),
       discoveredTiles: this.discoveredTiles.map((row) => [...row]),
@@ -2425,8 +2641,23 @@ export class HorrorGameEngine {
           d.pivot.rotation.y = d.angle;
         }
       }
+      const openCntSet = new Set(saved.openContainerIds ?? []);
+      for (const c of this.containers) {
+        c.isOpen = openCntSet.has(c.id);
+        c.openProgress = c.isOpen ? 1 : 0;
+        if (c.doorL) c.doorL.rotation.y = -1.62 * c.openProgress;
+        if (c.doorR) c.doorR.rotation.y = 1.62 * c.openProgress;
+        c.hitMesh.position.z = c.isOpen ? -0.25 : 0.38;
+      }
       this.spawnRunPickups(new Set(saved.collectedItemIds), new Set(saved.readNoteIds));
     } else {
+      for (const c of this.containers) {
+        c.isOpen = false;
+        c.openProgress = 0;
+        if (c.doorL) c.doorL.rotation.y = 0;
+        if (c.doorR) c.doorR.rotation.y = 0;
+        c.hitMesh.position.z = 0.38;
+      }
       this.fusesInstalled = 0;
       this.hasDoctorKey = false;
       this.powerActivated = false;
@@ -2580,6 +2811,15 @@ export class HorrorGameEngine {
     // Reset all persistent multi-floor states and load the selected starting floor
     this.floorStates = {};
     this.floorItemCache = {};
+    this.floorSceneCache.forEach((cached) => {
+      for (const c of cached.containers) {
+        c.isOpen = false;
+        c.openProgress = 0;
+        if (c.doorL) c.doorL.rotation.y = 0;
+        if (c.doorR) c.doorR.rotation.y = 0;
+        c.hitMesh.position.z = 0.38;
+      }
+    });
     this.currentFloorId = this.startFloorId;
     setActiveFloor(this.currentFloorId);
     this.rebuildActiveFloorGeometry();
@@ -3169,6 +3409,29 @@ export class HorrorGameEngine {
         kind: 'door',
       });
     }
+  }
+
+  private interactContainer(c: ContainerInstance): void {
+    c.isOpen = !c.isOpen;
+    // Move hitMesh behind shelf when open so items inside can be aimed & picked up effortlessly!
+    c.hitMesh.position.z = c.isOpen ? -0.25 : 0.38;
+    this.audio.playDoorCreak(c.isOpen, 0, 0);
+    this.emitSound({
+      x: c.wx,
+      z: c.wz,
+      radius: 7.5,
+      priority: 4,
+      kind: 'door',
+    });
+    if (c.isOpen) {
+      const hasLootInside = this.pickups.some(
+        (p) => p.containerId === c.id && (!p.collected || p.kind === 'note')
+      );
+      if (!hasLootInside) {
+        this.showToast(`${c.label} kosong.`, 'neutral', 1.8);
+      }
+    }
+    this.emitHud();
   }
 
   private interactFuseBox(): void {
@@ -3897,6 +4160,14 @@ export class HorrorGameEngine {
       lk.doorPivot.rotation.y = lk.doorAngle;
     });
 
+    // Smooth hinge animation for interactive GLB file cabinets
+    this.containers.forEach((c) => {
+      const target = c.isOpen ? 1 : 0;
+      c.openProgress += (target - c.openProgress) * Math.min(1, dt * 8.5);
+      if (c.doorL) c.doorL.rotation.y = -1.62 * c.openProgress;
+      if (c.doorR) c.doorR.rotation.y = 1.62 * c.openProgress;
+    });
+
     const targetBreaker = this.powerActivated ? 0.68 : -0.65;
     this.breakerAngle += (targetBreaker - this.breakerAngle) * Math.min(1, dt * 7);
     if (this.breakerPivot) this.breakerPivot.rotation.x = this.breakerAngle;
@@ -4235,9 +4506,19 @@ export class HorrorGameEngine {
       const dz = l.wz - pz;
       if (dx * dx + dz * dz < maxDistSq) targets.push(l.hitMesh);
     }
+    for (let i = 0; i < this.containers.length; i++) {
+      const c = this.containers[i];
+      const dx = c.wx - px;
+      const dz = c.wz - pz;
+      if (dx * dx + dz * dz < maxDistSq) targets.push(c.hitMesh);
+    }
     for (let i = 0; i < this.pickups.length; i++) {
       const p = this.pickups[i];
       if (p.collected && p.kind !== 'note') continue;
+      if (p.containerId) {
+        const cnt = this.containers.find((c) => c.id === p.containerId);
+        if (cnt && (!cnt.isOpen || cnt.openProgress < 0.35)) continue;
+      }
       const dx = p.group.position.x - px;
       const dz = p.group.position.z - pz;
       if (dx * dx + dz * dz < maxDistSq) targets.push(p.hitMesh);
@@ -4312,6 +4593,17 @@ export class HorrorGameEngine {
           execute: () => this.interactPickup(p),
         };
       }
+    } else if (ud.interactType === 'container' && ud.id) {
+      const c = this.containers.find((x) => x.id === ud.id);
+      if (!c) return;
+      this.focusedAction = {
+        prompt: {
+          key: 'E',
+          label: c.isOpen ? `Tutup ${c.label}` : `Buka ${c.label}`,
+          sublabel: c.isOpen ? 'Tutup kembali pintu lemari' : 'Periksa isi di dalamnya',
+        },
+        execute: () => this.interactContainer(c),
+      };
     } else if (ud.interactType === 'door' && ud.id) {
       const d = this.doors.find((x) => x.id === ud.id);
       if (!d) return;

@@ -25,6 +25,7 @@ export interface FloorRuntimeState {
   exitOpen: boolean;
   unlockedDoorIds: string[];
   openDoorIds: string[];
+  openContainerIds?: string[];
   collectedItemIds: string[];
   readNoteIds: string[];
   discoveredTiles: boolean[][];
