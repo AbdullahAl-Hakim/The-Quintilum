@@ -734,18 +734,22 @@ export class HorrorGameEngine {
       centerWall.position.set(2.92, 0, 0);
       g.add(centerWall);
 
-      // Sloped ceiling soffit above Flight 2: joins lowerDoorCeiling (lx=1.4, ly=0.0) seamlessly to Bordes (lx=5.8, ly=+1.75)!
+      // Continuous sloped stairwell ceilings: Floor 3 (ly=3.5) -> Flight 1 (soffit1) -> Bordes (ly=1.75) -> Flight 2 (soffit2) -> Floor 2 (ly=0.0)!
       const railLen = Math.hypot(runTotal, 1.75);
       const slopeAng = Math.atan2(1.75, runTotal);
+      const upperDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), shaftCeilMat);
+      upperDoorCeiling.position.set(0.75, WALL_HEIGHT, -0.92);
+      const soffit1 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.2, 0.22, flightW + 0.24), shaftCeilMat);
+      soffit1.rotation.z = -slopeAng;
+      soffit1.position.set(3.6, 2.625, -0.92);
+      const bordesCeiling = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.22, halfShaft * 2 + 0.3), shaftCeilMat);
+      bordesCeiling.position.set(7.15, 1.75, 0);
       const soffit2 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.2, 0.22, flightW + 0.24), shaftCeilMat);
       soffit2.rotation.z = slopeAng;
       soffit2.position.set(3.6, 0.875, 0.92);
       const lowerDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), shaftCeilMat);
       lowerDoorCeiling.position.set(0.75, 0.0, 0.92);
-      // Bulkhead wall closing the vertical step gap between soffit2 top (ly = +1.75) and topSlab (ly = +3.55) at Bordes!
-      const soffitHeader = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.9, flightW + 0.24), halfFrontMat);
-      soffitHeader.position.set(5.82, 2.65, 0.92);
-      g.add(soffit2, lowerDoorCeiling, soffitHeader);
+      g.add(upperDoorCeiling, soffit1, bordesCeiling, soffit2, lowerDoorCeiling);
 
       // Sloped wall-mounted steel handrails along both walls of Flight 1 & Flight 2
       const rail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, railLen, 6), railMat);
