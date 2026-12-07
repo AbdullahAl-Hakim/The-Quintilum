@@ -428,10 +428,10 @@ export const FLOOR_1_CONFIG: FloorConfig = {
   height: 13,
   rawMap: [
     '#########################', // 00
-    '########..........#######', // 01 Lorong Pipa Bocor Utara (8..17)
-    '########.#......#.#######', // 02
-    '#####....#......#.....###', // 03 Pilar Beton Utara | Pipa | Lorong Timur
-    '#...##.#....###L###...###', // 04 StairsUp(1..3) | Pilar | L(15,4) Ruang Generator Bising (Terkunci)
+    '########..........#######', // 01 Lorong Pipa Bocor Utara (1-tile sempit: 8..17)
+    '########.########.#######', // 02 Dinding utilitas padat memisahkan lorong pipa utara!
+    '#####..D.#......D.....###', // 03 Ruang Katup Barat(5..6) -> D(7,3) -> x=8 | Lorong Pompa(10..15) -> D(16,3) -> Timur
+    '#...##.#.#..###L###...###', // 04 StairsUp(1..3) | Sekat Pilar(9,4) | L(15,4) Ruang Generator Bising (Terkunci)
     '#...........#.....#...E.#', // 05 Main Utility Spine -> Generator(13..17) -> Exit Gate E(22,5) -> Freedom(23,5)!
     '#...##.#....#.....#...###', // 06
     '#####.......#.....#...###', // 07
