@@ -7,6 +7,7 @@ import {
   EXIT_FACING,
   EXIT_GRID,
   extractDoors,
+  FLOOR_CONFIGS,
   FUSE_BOX_FACING,
   FUSE_BOX_GRID,
   generateRunItems,
@@ -633,17 +634,6 @@ export class HorrorGameEngine {
    *   lx = 5.8..8.3 : Mid-Landing Bordes Tengah (lz = -1.8..+1.8, ly = -1.75)
    */
   private buildSchoolStairwells(): void {
-    const isBasement = ACTIVE_FLOOR.theme === 'basement';
-    const baseWallTex = isBasement ? this.textures.basementWallMap : this.textures.wallMap;
-    const baseFloorTex = isBasement ? this.textures.basementFloorMap : this.textures.floorMap;
-    const baseCeilTex = isBasement ? this.textures.basementCeilingMap : this.textures.ceilingMap;
-
-    const concreteMat = new THREE.MeshStandardMaterial({
-      map: baseFloorTex,
-      color: isBasement ? 0x9ca3a0 : 0x8b9496,
-      roughness: 0.85,
-      metalness: 0.1,
-    });
     const stepNosMat = new THREE.MeshStandardMaterial({
       color: 0xd9a832, // High-contrast yellow safety anti-slip nosing strip!
       roughness: 0.55,
@@ -653,9 +643,16 @@ export class HorrorGameEngine {
       color: 0x1c2022,
       roughness: 0.8,
     });
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0x74858a,
+      roughness: 0.38,
+      metalness: 0.82,
+    });
+
     // Helper: creates wall material with exact world-scale UV repeat matching corridor walls (3.0m x 3.5m per tile!)
-    const makeTiledWallMat = (repeatX: number, repeatY: number) => {
-      const mapClone = baseWallTex.clone();
+    const makeTiledWallMat = (theme: 'clinical' | 'basement', repeatX: number, repeatY: number) => {
+      const texSrc = theme === 'basement' ? this.textures.basementWallMap : this.textures.wallMap;
+      const mapClone = texSrc.clone();
       mapClone.wrapS = THREE.RepeatWrapping;
       mapClone.wrapT = THREE.RepeatWrapping;
       mapClone.repeat.set(repeatX, repeatY);
@@ -666,27 +663,70 @@ export class HorrorGameEngine {
         metalness: 0.06,
       });
     };
-    const shaftLongWallMat = makeTiledWallMat(8.6 / TILE_SIZE, 2);
-    const centerWallMat = makeTiledWallMat(5.85 / TILE_SIZE, 2);
-    const backWallMat = makeTiledWallMat(4.0 / TILE_SIZE, 2);
-    const halfFrontMat = makeTiledWallMat(1.9 / TILE_SIZE, 1);
-    const fullFrontMat = makeTiledWallMat(4.0 / TILE_SIZE, 1);
-
-    const shaftCeilMat = new THREE.MeshStandardMaterial({
-      map: baseCeilTex,
-      roughness: 0.92,
-    });
-    const railMat = new THREE.MeshStandardMaterial({
-      color: 0x74858a,
-      roughness: 0.38,
-      metalness: 0.82,
-    });
 
     const addSchoolStaircase = (zone: StairwellZone) => {
       this.stairwells.push(zone);
       const g = new THREE.Group();
       g.position.set(zone.originX, zone.yOffset, zone.originZ);
       g.rotation.y = zone.rotY;
+
+      // Resolve exact upper & lower floor themes so BOTH sides of a stairwell look 100% identical during floor swap!
+      const upperTheme: 'clinical' | 'basement' =
+        zone.mode === 'down'
+          ? ACTIVE_FLOOR.theme
+          : ACTIVE_FLOOR.prevFloorId
+            ? FLOOR_CONFIGS[ACTIVE_FLOOR.prevFloorId].theme
+            : ACTIVE_FLOOR.theme;
+      const lowerTheme: 'clinical' | 'basement' =
+        zone.mode === 'down'
+          ? ACTIVE_FLOOR.nextFloorId
+            ? FLOOR_CONFIGS[ACTIVE_FLOOR.nextFloorId].theme
+            : ACTIVE_FLOOR.theme
+          : ACTIVE_FLOOR.theme;
+
+      const stairFloorTex = lowerTheme === 'basement' ? this.textures.basementFloorMap : this.textures.floorMap;
+      const concreteMat = new THREE.MeshStandardMaterial({
+        map: stairFloorTex,
+        color: lowerTheme === 'basement' ? 0x9ca3a0 : 0x8b9496,
+        roughness: 0.85,
+        metalness: 0.1,
+      });
+
+      const upperLongWallMat = makeTiledWallMat(upperTheme, 8.6 / TILE_SIZE, 1);
+      const lowerLongWallMat = makeTiledWallMat(lowerTheme, 8.6 / TILE_SIZE, 1);
+      const upperCenterSideMat = makeTiledWallMat(upperTheme, 5.85 / TILE_SIZE, 1);
+      const lowerCenterSideMat = makeTiledWallMat(lowerTheme, 5.85 / TILE_SIZE, 1);
+      const upperEndCapMat = new THREE.MeshStandardMaterial({
+        color: upperTheme === 'basement' ? 0x2c302e : 0x5c645a,
+        roughness: 0.9,
+      });
+      const lowerEndCapMat = new THREE.MeshStandardMaterial({
+        color: lowerTheme === 'basement' ? 0x2c302e : 0x5c645a,
+        roughness: 0.9,
+      });
+      const upperCenterMats = [
+        upperEndCapMat, upperEndCapMat, upperEndCapMat, upperEndCapMat,
+        upperCenterSideMat, upperCenterSideMat,
+      ];
+      const lowerCenterMats = [
+        lowerEndCapMat, lowerEndCapMat, lowerEndCapMat, lowerEndCapMat,
+        lowerCenterSideMat, lowerCenterSideMat,
+      ];
+      const upperBackWallMat = makeTiledWallMat(upperTheme, 4.0 / TILE_SIZE, 1);
+      const lowerBackWallMat = makeTiledWallMat(lowerTheme, 4.0 / TILE_SIZE, 1);
+      const upperHalfFrontMat = makeTiledWallMat(upperTheme, 1.9 / TILE_SIZE, 1);
+      const lowerHalfFrontMat = makeTiledWallMat(lowerTheme, 1.9 / TILE_SIZE, 1);
+      const upperFullFrontMat = makeTiledWallMat(upperTheme, 4.0 / TILE_SIZE, 1);
+      const lowerFullFrontMat = makeTiledWallMat(lowerTheme, 4.0 / TILE_SIZE, 1);
+
+      const upperCeilMat = new THREE.MeshStandardMaterial({
+        map: upperTheme === 'basement' ? this.textures.basementCeilingMap : this.textures.ceilingMap,
+        roughness: 0.92,
+      });
+      const lowerCeilMat = new THREE.MeshStandardMaterial({
+        map: lowerTheme === 'basement' ? this.textures.basementCeilingMap : this.textures.ceilingMap,
+        roughness: 0.92,
+      });
 
       const flightW = 1.62;
       const halfShaft = 1.85; // total stairwell width = 3.7m (perfectly centered in doorway!)
@@ -743,25 +783,27 @@ export class HorrorGameEngine {
         g.add(stepMesh, riser, nosing);
       }
 
-      // 6. Full-Height Center Dividing Wall (exact 2x WALL_HEIGHT = 7.0m so tile dado lines up seamlessly!)
-      const centerWall = new THREE.Mesh(new THREE.BoxGeometry(5.85, WALL_HEIGHT * 2, 0.22), centerWallMat);
-      centerWall.position.set(2.92, 0, 0);
-      g.add(centerWall);
+      // 6. Two-Story Center Dividing Wall (Upper = upperTheme, Lower = lowerTheme, solid end caps!)
+      const centerWallUpper = new THREE.Mesh(new THREE.BoxGeometry(5.85, WALL_HEIGHT, 0.22), upperCenterMats);
+      centerWallUpper.position.set(2.92, WALL_HEIGHT / 2, 0);
+      const centerWallLower = new THREE.Mesh(new THREE.BoxGeometry(5.85, WALL_HEIGHT, 0.22), lowerCenterMats);
+      centerWallLower.position.set(2.92, -WALL_HEIGHT / 2, 0);
+      g.add(centerWallUpper, centerWallLower);
 
-      // Continuous sloped stairwell ceilings: Floor 3 (ly=3.5) -> Flight 1 (soffit1) -> Bordes (ly=1.75) -> Flight 2 (soffit2) -> Floor 2 (ly=0.0)!
+      // Continuous sloped stairwell ceilings: Upper Floor -> Flight 1 -> Bordes -> Flight 2 -> Lower Floor!
       const railLen = Math.hypot(runTotal, 1.75);
       const slopeAng = Math.atan2(1.75, runTotal);
-      const upperDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), shaftCeilMat);
+      const upperDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), upperCeilMat);
       upperDoorCeiling.position.set(0.75, WALL_HEIGHT, -0.92);
-      const soffit1 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.2, 0.22, flightW + 0.24), shaftCeilMat);
+      const soffit1 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.2, 0.22, flightW + 0.24), upperCeilMat);
       soffit1.rotation.z = -slopeAng;
       soffit1.position.set(3.6, 2.625, -0.92);
-      const bordesCeiling = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.22, halfShaft * 2 + 0.3), shaftCeilMat);
+      const bordesCeiling = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.22, halfShaft * 2 + 0.3), upperCeilMat);
       bordesCeiling.position.set(7.15, 1.75, 0);
-      const soffit2 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.2, 0.22, flightW + 0.24), shaftCeilMat);
+      const soffit2 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.2, 0.22, flightW + 0.24), lowerCeilMat);
       soffit2.rotation.z = slopeAng;
       soffit2.position.set(3.6, 0.875, 0.92);
-      const lowerDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), shaftCeilMat);
+      const lowerDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), lowerCeilMat);
       lowerDoorCeiling.position.set(0.75, 0.0, 0.92);
       g.add(upperDoorCeiling, soffit1, bordesCeiling, soffit2, lowerDoorCeiling);
 
@@ -778,21 +820,35 @@ export class HorrorGameEngine {
       rail2Out.position.z = halfShaft - 0.1;
       g.add(rail1, rail2, rail1Out, rail2Out);
 
-      // 7. Tight Enclosed Stairwell Shaft Walls (exact 2x WALL_HEIGHT = 7.0m centered at y = 0!)
-      const shaftH = WALL_HEIGHT * 2;
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, shaftH, halfShaft * 2 + 0.3), backWallMat);
-      backWall.position.set(8.42, 0, 0);
-      const northShaft = new THREE.Mesh(new THREE.BoxGeometry(8.6, shaftH, 0.24), shaftLongWallMat);
-      northShaft.position.set(4.25, 0, -halfShaft - 0.08);
-      const southShaft = northShaft.clone();
-      southShaft.position.z = halfShaft + 0.08;
-      const topSlab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.2, halfShaft * 2 + 0.3), shaftCeilMat);
+      // 7. Tight Enclosed Stairwell Shaft Walls — Split into Upper (WALL_HEIGHT) & Lower (WALL_HEIGHT) stories!
+      const backWallUpper = new THREE.Mesh(new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft * 2 + 0.3), upperBackWallMat);
+      backWallUpper.position.set(8.42, WALL_HEIGHT / 2, 0);
+      const backWallLower = new THREE.Mesh(new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft * 2 + 0.3), lowerBackWallMat);
+      backWallLower.position.set(8.42, -WALL_HEIGHT / 2, 0);
+
+      const northShaftUpper = new THREE.Mesh(new THREE.BoxGeometry(8.6, WALL_HEIGHT, 0.24), upperLongWallMat);
+      northShaftUpper.position.set(4.25, WALL_HEIGHT / 2, -halfShaft - 0.08);
+      const northShaftLower = new THREE.Mesh(new THREE.BoxGeometry(8.6, WALL_HEIGHT, 0.24), lowerLongWallMat);
+      northShaftLower.position.set(4.25, -WALL_HEIGHT / 2, -halfShaft - 0.08);
+
+      const southShaftUpper = northShaftUpper.clone();
+      southShaftUpper.position.z = halfShaft + 0.08;
+      const southShaftLower = northShaftLower.clone();
+      southShaftLower.position.z = halfShaft + 0.08;
+
+      const topSlab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.2, halfShaft * 2 + 0.3), upperCeilMat);
       topSlab.position.set(4.25, WALL_HEIGHT + 0.05, 0);
 
       // Front closing wall sealing the non-corridor story + half-wall sealing the unused under-stair/over-stair bay!
-      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft * 2 + 0.3), fullFrontMat);
+      const frontWall = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft * 2 + 0.3),
+        zone.mode === 'up' ? upperFullFrontMat : lowerFullFrontMat
+      );
       frontWall.position.set(0.02, zone.mode === 'up' ? WALL_HEIGHT / 2 : -WALL_HEIGHT / 2, 0);
-      const frontHalfSeal = new THREE.Mesh(new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft + 0.15), halfFrontMat);
+      const frontHalfSeal = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, WALL_HEIGHT, halfShaft + 0.15),
+        zone.mode === 'up' ? lowerHalfFrontMat : upperHalfFrontMat
+      );
       if (zone.mode === 'up') {
         // Seal the unused under-stair space on the left (lz < 0, ly = -3.5..0) so ONLY the ascending stairs are open!
         frontHalfSeal.position.set(0.02, -WALL_HEIGHT / 2, -halfShaft / 2 - 0.02);
@@ -822,7 +878,12 @@ export class HorrorGameEngine {
       signMesh.position.set(8.28, -0.35, 0);
       signMesh.rotation.y = -Math.PI / 2;
 
-      g.add(backWall, northShaft, southShaft, topSlab, frontWall, lampBar, signMesh);
+      g.add(
+        backWallUpper, backWallLower,
+        northShaftUpper, northShaftLower,
+        southShaftUpper, southShaftLower,
+        topSlab, frontWall, lampBar, signMesh
+      );
       this.levelGroup.add(g);
 
       // 8. Static AABB Colliders in World Space
