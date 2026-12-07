@@ -734,15 +734,25 @@ export class HorrorGameEngine {
         g.add(post1, post2);
       }
 
-      // Upper balcony safety guardrail on right side (lx = 0.05..1.4, lz = +0.08..+1.75 at ly = 0)
-      const guardBar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), railMat);
-      guardBar.rotation.z = Math.PI / 2;
-      guardBar.position.set(0.7, 0.92, 0.08);
-      const guardMid = guardBar.clone();
-      guardMid.position.y = 0.5;
-      const guardPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6), railMat);
-      guardPost.position.set(0.06, 0.47, 0.08);
-      g.add(guardBar, guardMid, guardPost);
+      // Upper balcony safety guardrail on right side (transverse across Z at lx=0.08 + longitudinal along lz=0.08!)
+      const guardBarX = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.38, 6), railMat);
+      guardBarX.rotation.z = Math.PI / 2;
+      guardBarX.position.set(0.75, 0.92, 0.08);
+      const guardMidX = guardBarX.clone();
+      guardMidX.position.y = 0.5;
+      // Transverse guardrail right across the right-hand drop above Flight 2 (lz = 0.08..halfShaft at lx = 0.08)
+      const guardSpanZ = halfShaft - 0.08;
+      const guardBarZ = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, guardSpanZ, 6), railMat);
+      guardBarZ.rotation.x = Math.PI / 2;
+      guardBarZ.position.set(0.08, 0.92, 0.08 + guardSpanZ / 2);
+      const guardMidZ = guardBarZ.clone();
+      guardMidZ.position.y = 0.5;
+      g.add(guardBarX, guardMidX, guardBarZ, guardMidZ);
+      for (const pz of [0.08, 0.65, 1.25, halfShaft - 0.05]) {
+        const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.95, 6), railMat);
+        gp.position.set(0.08, 0.47, pz);
+        g.add(gp);
+      }
 
       // Outer wall handrails
       const rail1Out = rail1.clone();
@@ -762,6 +772,9 @@ export class HorrorGameEngine {
       southShaft.position.z = halfShaft + 0.08;
       const topSlab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.2, halfShaft * 2 + 0.3), shaftCeilMat);
       topSlab.position.set(4.25, 3.55, 0);
+      // Front closing wall at lx = 0 sealing the non-corridor level (prevents dark grey sky/void above or below doorway!)
+      const frontWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.65, halfShaft * 2 + 0.3), shaftWallMat);
+      frontWall.position.set(0.02, zone.mode === 'up' ? 1.82 : -1.82, 0);
       // Warm stairwell wall lamp on Bordes back wall
       const lampBar = new THREE.Mesh(
         new THREE.BoxGeometry(0.12, 0.2, 1.3),
@@ -783,7 +796,7 @@ export class HorrorGameEngine {
       signMesh.position.set(8.28, -0.35, 0);
       signMesh.rotation.y = -Math.PI / 2;
 
-      g.add(backWall, northShaft, southShaft, topSlab, lampBar, signMesh);
+      g.add(backWall, northShaft, southShaft, topSlab, frontWall, lampBar, signMesh);
       this.levelGroup.add(g);
 
       // 8. Static AABB Colliders in World Space
@@ -1651,10 +1664,10 @@ export class HorrorGameEngine {
           const beam = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.34, 0.46), darkMetal);
           beam.position.set(0, WALL_HEIGHT - 0.18, 0);
           const strip = new THREE.Mesh(
-            new THREE.BoxGeometry(5.2, 0.07, 0.48),
+            new THREE.BoxGeometry(2.4, 0.025, 0.16),
             new THREE.MeshBasicMaterial({ color: 0x4de6c2 })
           );
-          strip.position.set(0, WALL_HEIGHT - 0.38, 0);
+          strip.position.set(0, WALL_HEIGHT - 0.36, 0);
           g.add(postL, postR, beam, strip);
           break;
         }

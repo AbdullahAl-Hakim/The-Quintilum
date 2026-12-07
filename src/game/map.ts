@@ -225,8 +225,6 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     { gx: 3, gz: 10, color: 0x70cf95, intensity: 1.4, hasLight: true },
     { gx: 22, gz: 2, color: 0x7ed49b, intensity: 1.45, hasLight: true },
     { gx: 22, gz: 11, color: 0xe87a54, intensity: 1.55, hasLight: true },
-    { gx: 9, gz: 13, color: 0x8fd6cc, intensity: 0.7, hasLight: false },
-    { gx: 15, gz: 1, color: 0x8fd6cc, intensity: 0.7, hasLight: false, broken: true },
   ],
   glassPatches: [
     { gx: 6, gz: 5, radius: 0.88 },
