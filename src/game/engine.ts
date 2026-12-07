@@ -835,25 +835,25 @@ export class HorrorGameEngine {
       }
     };
 
-    // East Downward Stairwell behind EXIT_GRID (originZ + 0.92 aligns Flight 1 dead-center with corridor!)
+    // East Downward Stairwell behind EXIT_GRID (originZ + 0.35 aligns outer shaft wall flush at ep.z - 1.50!)
     if (EXIT_FACING === 'W') {
       const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
       addSchoolStaircase({
         mode: 'down',
         originX: ep.x + TILE_SIZE / 2,
-        originZ: ep.z + 0.92,
+        originZ: ep.z + 0.35,
         yOffset: 0,
         rotY: 0,
       });
     }
 
-    // West Upward Stairwell at STAIR_UP_GRID (originZ + 0.92 aligns Flight 2 dead-center with Long Corridor!)
+    // West Upward Stairwell at STAIR_UP_GRID (originZ + 0.35 aligns outer shaft wall flush at su.z - 1.50!)
     if (STAIR_UP_GRID) {
       const su = gridToWorld(STAIR_UP_GRID.x, STAIR_UP_GRID.z);
       addSchoolStaircase({
         mode: 'up',
         originX: su.x + TILE_SIZE * 1.5,
-        originZ: su.z + 0.92,
+        originZ: su.z + 0.35,
         yOffset: 3.5,
         rotY: Math.PI,
       });
