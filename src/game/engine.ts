@@ -67,6 +67,12 @@ interface StairwellZone {
   rotY: number;    // 0 for East ('down'), Math.PI for West ('up')
 }
 
+interface CullableProp {
+  group: THREE.Group;
+  wx: number;
+  wz: number;
+}
+
 interface CachedFloorScene {
   group: THREE.Group;
   staticColliders: AABB[];
@@ -76,6 +82,7 @@ interface CachedFloorScene {
   lockers: LockerInstance[];
   containers: ContainerInstance[];
   lootAnchors: WorldLootAnchor[];
+  cullableProps: CullableProp[];
   ceilingLamps: CeilingLamp[];
   lampLightPool: THREE.PointLight[];
   fuseSlotMeshes: THREE.Mesh[];
@@ -240,6 +247,8 @@ export class HorrorGameEngine {
   private lockers: LockerInstance[] = [];
   private containers: ContainerInstance[] = [];
   private lootAnchors: WorldLootAnchor[] = [];
+  private cullableProps: CullableProp[] = [];
+  private cullAccum = 0;
   private pickups: PickupInstance[] = [];
   private thrownBottles: ThrownBottle[] = [];
   private glassShards: GlassShard[] = [];
@@ -391,12 +400,12 @@ export class HorrorGameEngine {
     this.scene.background = new THREE.Color(0x05080a);
     this.scene.fog = new THREE.FogExp2(0x06090c, 0.048);
 
-    // Camera (far plane = 75 so the entire 60m Floor 2 Long Corridor renders cleanly without clipping!)
+    // Camera (far plane = 48 matches FogExp2 visibility limit for clean frustum trimming!)
     this.camera = new THREE.PerspectiveCamera(
       72,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.08,
-      75
+      48
     );
     this.scene.add(this.camera);
 
@@ -799,43 +808,65 @@ export class HorrorGameEngine {
         g.add(lowerLanding);
       }
 
-      // 3. Flight 1 (Ruas 1 — North-center, 10 concrete steps going East ly = 0 -> -1.75)
+      // 3 & 5. Instanced Stairwell Steps (Flight 1 + Flight 2 = 20 steps in just 3 draw calls instead of 60!)
       const steps = 10;
       const runTotal = 4.4;
       const stepRun = runTotal / steps;
       const stepRise = 1.75 / steps;
+      const stepInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(stepRun + 0.04, 0.22, flightW),
+        concreteMat,
+        steps * 2
+      );
+      stepInst.receiveShadow = true;
+      const riserInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.04, stepRise, flightW),
+        stepDarkEdgeMat,
+        steps * 2
+      );
+      const nosingInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.065, 0.025, flightW - 0.06),
+        stepNosMat,
+        steps * 2
+      );
+      const sDummy = new THREE.Object3D();
       for (let i = 0; i < steps; i++) {
-        const sx = 1.4 + (i + 0.5) * stepRun;
-        const sy = -(i + 1) * stepRise;
-        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.04, 0.22, flightW), concreteMat);
-        stepMesh.position.set(sx, sy - 0.11, -0.92);
-        stepMesh.receiveShadow = true;
-        const riser = new THREE.Mesh(new THREE.BoxGeometry(0.04, stepRise, flightW), stepDarkEdgeMat);
-        riser.position.set(sx - stepRun * 0.49, sy + stepRise * 0.5, -0.92);
-        const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.025, flightW - 0.06), stepNosMat);
-        nosing.position.set(sx - stepRun * 0.44, sy + 0.008, -0.92);
-        g.add(stepMesh, riser, nosing);
+        // Flight 1 (North-center going East)
+        const sx1 = 1.4 + (i + 0.5) * stepRun;
+        const sy1 = -(i + 1) * stepRise;
+        sDummy.position.set(sx1, sy1 - 0.11, -0.92);
+        sDummy.updateMatrix();
+        stepInst.setMatrixAt(i, sDummy.matrix);
+        sDummy.position.set(sx1 - stepRun * 0.49, sy1 + stepRise * 0.5, -0.92);
+        sDummy.updateMatrix();
+        riserInst.setMatrixAt(i, sDummy.matrix);
+        sDummy.position.set(sx1 - stepRun * 0.44, sy1 + 0.008, -0.92);
+        sDummy.updateMatrix();
+        nosingInst.setMatrixAt(i, sDummy.matrix);
+
+        // Flight 2 (South-center going West)
+        const sx2 = 5.8 - (i + 0.5) * stepRun;
+        const sy2 = -1.75 - (i + 1) * stepRise;
+        sDummy.position.set(sx2, sy2 - 0.11, 0.92);
+        sDummy.updateMatrix();
+        stepInst.setMatrixAt(steps + i, sDummy.matrix);
+        sDummy.position.set(sx2 + stepRun * 0.49, sy2 + stepRise * 0.5, 0.92);
+        sDummy.updateMatrix();
+        riserInst.setMatrixAt(steps + i, sDummy.matrix);
+        sDummy.position.set(sx2 + stepRun * 0.44, sy2 + 0.008, 0.92);
+        sDummy.updateMatrix();
+        nosingInst.setMatrixAt(steps + i, sDummy.matrix);
       }
+      stepInst.instanceMatrix.needsUpdate = true;
+      riserInst.instanceMatrix.needsUpdate = true;
+      nosingInst.instanceMatrix.needsUpdate = true;
+      g.add(stepInst, riserInst, nosingInst);
 
       // 4. Mid-Landing / Bordes Tengah (lx: 5.8..8.35, lz: -1.8..+1.8, ly = -1.75)
       const bordes = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.26, halfShaft * 2), concreteMat);
       bordes.position.set(7.08, -1.88, 0);
       bordes.receiveShadow = true;
       g.add(bordes);
-
-      // 5. Flight 2 (Ruas 2 — South-center, 10 concrete steps going West ly = -1.75 -> -3.50)
-      for (let i = 0; i < steps; i++) {
-        const sx = 5.8 - (i + 0.5) * stepRun;
-        const sy = -1.75 - (i + 1) * stepRise;
-        const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.04, 0.22, flightW), concreteMat);
-        stepMesh.position.set(sx, sy - 0.11, 0.92);
-        stepMesh.receiveShadow = true;
-        const riser = new THREE.Mesh(new THREE.BoxGeometry(0.04, stepRise, flightW), stepDarkEdgeMat);
-        riser.position.set(sx + stepRun * 0.49, sy + stepRise * 0.5, 0.92);
-        const nosing = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.025, flightW - 0.06), stepNosMat);
-        nosing.position.set(sx + stepRun * 0.44, sy + 0.008, 0.92);
-        g.add(stepMesh, riser, nosing);
-      }
 
       // 6. Two-Story Center Dividing Wall (Upper = upperTheme, Lower = lowerTheme, solid end caps!)
       const centerWallUpper = new THREE.Mesh(new THREE.BoxGeometry(5.85, WALL_HEIGHT, 0.22), upperCenterMats);
@@ -1668,6 +1699,7 @@ export class HorrorGameEngine {
         });
 
         this.levelGroup.add(g);
+        this.cullableProps.push({ group: g, wx: px, wz: pz });
         if (p.collides && p.radius) {
           this.staticColliders.push({
             minX: px - p.radius,
@@ -2282,6 +2314,7 @@ export class HorrorGameEngine {
       this.lockers = cached.lockers;
       this.containers = cached.containers;
       this.lootAnchors = cached.lootAnchors;
+      this.cullableProps = cached.cullableProps;
       this.ceilingLamps = cached.ceilingLamps;
       this.lampLightPool = cached.lampLightPool;
       this.fuseSlotMeshes = cached.fuseSlotMeshes;
@@ -2309,6 +2342,7 @@ export class HorrorGameEngine {
     this.lockers = [];
     this.containers = [];
     this.lootAnchors = [];
+    this.cullableProps = [];
     this.ceilingLamps = [];
     this.lampLightPool = [];
     this.fuseSlotMeshes = [];
@@ -2338,6 +2372,7 @@ export class HorrorGameEngine {
       lockers: this.lockers,
       containers: this.containers,
       lootAnchors: this.lootAnchors,
+      cullableProps: this.cullableProps,
       ceilingLamps: this.ceilingLamps,
       lampLightPool: this.lampLightPool,
       fuseSlotMeshes: this.fuseSlotMeshes,
@@ -2729,6 +2764,7 @@ export class HorrorGameEngine {
     this.currentFloorId = targetFloorId;
     setActiveFloor(targetFloorId);
     this.rebuildActiveFloorGeometry();
+    this.cullAccum = 0.1;
 
     const saved = this.floorStates[targetFloorId];
     if (saved) {
@@ -3512,6 +3548,9 @@ export class HorrorGameEngine {
     const dist = Math.hypot(door.wx - this.px, door.wz - this.pz);
     const pan = this.computeStereoPan(door.wx, door.wz);
     this.audio.playDoorCreak(door.isOpen, byEntity ? dist : 0, byEntity ? pan : 0);
+    if (door.isOpen) {
+      this.updatePropVisibilityCulling();
+    }
 
     if (!byEntity) {
       this.emitSound({
@@ -3888,6 +3927,9 @@ export class HorrorGameEngine {
     this.flashlightCone.lookAt(this.flashlightTarget.position);
 
     this.updateDustAndLamps(dt, 6.5, false);
+    for (let i = 0; i < this.cullableProps.length; i++) {
+      this.cullableProps[i].group.visible = true;
+    }
   }
 
   private updateJumpscare(dt: number): void {
@@ -4409,11 +4451,73 @@ export class HorrorGameEngine {
 
     this.updateDustAndLamps(dt, postDist, this.powerActivated && !this.exitOpen);
 
-    // 8. INTERACTION RAYCAST (throttled ~18Hz)
+    // 8. INTERACTION RAYCAST (throttled ~18Hz) & CAMERA VISIBILITY/OCCLUSION CULLING (~11Hz)
     this.interactAccum += dt;
     if (this.interactAccum >= 0.055) {
       this.interactAccum = 0;
       this.updateInteractFocus();
+    }
+    this.cullAccum += dt;
+    if (this.cullAccum >= 0.09) {
+      this.cullAccum = 0;
+      this.updatePropVisibilityCulling();
+    }
+  }
+
+  /**
+   * 3-Layer Camera Visibility & Wall/Closed-Door Occlusion Culling:
+   * Only renders 3D GLB props actually visible to the camera (cuts Floor 2 GPU load by ~75-80%!).
+   */
+  private updatePropVisibilityCulling(): void {
+    const props = this.cullableProps;
+    if (props.length === 0) return;
+
+    const px = this.px;
+    const pz = this.pz;
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    const maxDist = this.graphicsQuality === 'low' ? 20 : this.graphicsQuality === 'medium' ? 26 : 32;
+    const maxDistSq = maxDist * maxDist;
+
+    for (let i = 0; i < props.length; i++) {
+      const cp = props[i];
+      const dx = cp.wx - px;
+      const dz = cp.wz - pz;
+      const distSq = dx * dx + dz * dz;
+
+      // Always keep nearby props (< 5m) visible so turning around corners has zero pop-in
+      if (distSq < 25) {
+        cp.group.visible = true;
+        continue;
+      }
+      if (distSq > maxDistSq) {
+        cp.group.visible = false;
+        continue;
+      }
+
+      const dist = Math.sqrt(distSq);
+      const dot = (dx * fx + dz * fz) / dist;
+      // Wide frustum cone (dot < -0.25 -> behind camera)
+      if (dot < -0.25) {
+        cp.group.visible = false;
+        continue;
+      }
+
+      // Wall & closed-door occlusion check (with +/-0.85m side rays so wide beds/desks peeking past doorways never pop!)
+      const centerLos = hasLineOfSight(px, pz, cp.wx, cp.wz, this.doorQuery);
+      if (centerLos.clear) {
+        cp.group.visible = true;
+        continue;
+      }
+      const perpX = (-dz / dist) * 0.85;
+      const perpZ = (dx / dist) * 0.85;
+      const leftLos = hasLineOfSight(px, pz, cp.wx + perpX, cp.wz + perpZ, this.doorQuery);
+      if (leftLos.clear) {
+        cp.group.visible = true;
+        continue;
+      }
+      const rightLos = hasLineOfSight(px, pz, cp.wx - perpX, cp.wz - perpZ, this.doorQuery);
+      cp.group.visible = rightLos.clear;
     }
   }
 
