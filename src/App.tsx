@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BlueprintMap } from './components/BlueprintMap';
 import { GameHUD } from './components/GameHUD';
+import { MobileControls } from './components/MobileControls';
 import { NoteModal } from './components/NoteModal';
 import {
   EndOverlay,
@@ -56,16 +57,6 @@ export function App() {
     engineRef.current?.startNewGame();
   };
 
-  const handleTouchDir = (mx: number, my: number) => (e: React.TouchEvent | React.MouseEvent) => {
-    e.stopPropagation();
-    engineRef.current?.setTouchMove(mx, my);
-  };
-
-  const stopTouchMove = (e: React.TouchEvent | React.MouseEvent) => {
-    e.stopPropagation();
-    engineRef.current?.setTouchMove(0, 0);
-  };
-
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#040608]">
       {/* Full-viewport live 3D WebGL Canvas */}
@@ -113,40 +104,20 @@ export function App() {
             onUseMedkit={() => engineRef.current?.useMedkit()}
           />
 
-          {/* Subtle D-pad shown ONLY on coarse touchscreens (phones/tablets) */}
-          {!hud.isHiding && !hud.showBlueprint && (
-            <div className="hidden [@media(pointer:coarse)]:grid fixed bottom-20 left-5 z-20 grid-cols-3 gap-1.5 opacity-75">
-              <div />
-              <button
-                onTouchStart={handleTouchDir(0, 1)}
-                onTouchEnd={stopTouchMove}
-                className="h-11 w-11 border border-zinc-500/60 bg-black/60 font-mono-doc text-sm text-zinc-200 active:bg-zinc-700"
-              >
-                ▲
-              </button>
-              <div />
-              <button
-                onTouchStart={handleTouchDir(-1, 0)}
-                onTouchEnd={stopTouchMove}
-                className="h-11 w-11 border border-zinc-500/60 bg-black/60 font-mono-doc text-sm text-zinc-200 active:bg-zinc-700"
-              >
-                ◀
-              </button>
-              <button
-                onTouchStart={handleTouchDir(0, -1)}
-                onTouchEnd={stopTouchMove}
-                className="h-11 w-11 border border-zinc-500/60 bg-black/60 font-mono-doc text-sm text-zinc-200 active:bg-zinc-700"
-              >
-                ▼
-              </button>
-              <button
-                onTouchStart={handleTouchDir(1, 0)}
-                onTouchEnd={stopTouchMove}
-                className="h-11 w-11 border border-zinc-500/60 bg-black/60 font-mono-doc text-sm text-zinc-200 active:bg-zinc-700"
-              >
-                ▶
-              </button>
-            </div>
+          {/* Ergonomic Android / Touch FPS Controls (shown ONLY on coarse touchscreens) */}
+          {!hud.showBlueprint && (
+            <MobileControls
+              hud={hud}
+              onMove={(mx, my) => engineRef.current?.setTouchMove(mx, my)}
+              onSprint={(active) => engineRef.current?.setTouchSprint(active)}
+              onHoldBreath={(active) => engineRef.current?.setTouchHoldBreath(active)}
+              onInteract={() => engineRef.current?.triggerInteract()}
+              onToggleFlashlight={() => engineRef.current?.toggleFlashlight()}
+              onToggleCrouch={() => engineRef.current?.toggleCrouch()}
+              onThrowBottle={() => engineRef.current?.throwBottle()}
+              onReloadBattery={() => engineRef.current?.reloadBattery()}
+              onUseMedkit={() => engineRef.current?.useMedkit()}
+            />
           )}
 
           {hud.showBlueprint && (

@@ -1,0 +1,10 @@
+{
+  "name": "The Quintilum — Horror 3D",
+  "short_name": "The Quintilum",
+  "description": "Game survival horror 3D first-person di fasilitas medis terbengkalai.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050709",
+  "theme_color": "#050709"
+}

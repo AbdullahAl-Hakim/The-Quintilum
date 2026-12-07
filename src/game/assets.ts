@@ -63,7 +63,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   // Rigged Office Pack (interactive sliding drawers + shelves + desks)
   file_cabinet_larger: {
     key: 'file_cabinet_larger',
-    url: '/models/file_cabinet_larger.glb',
+    url: './models/file_cabinet_larger.glb',
     label: 'Lemari Arsip',
     scale: 1.0,
     defaultColliderRadius: 0.6,
@@ -71,7 +71,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   book_case_with_back: {
     key: 'book_case_with_back',
-    url: '/models/book_case_with_back.glb',
+    url: './models/book_case_with_back.glb',
     label: 'Rak Buku',
     scale: 0.95,
     defaultColliderRadius: 0.56,
@@ -79,7 +79,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   desk2_alt3_weathered: {
     key: 'desk2_alt3_weathered',
-    url: '/models/desk2_alt3_weathered.glb',
+    url: './models/desk2_alt3_weathered.glb',
     label: 'Meja Kerja Tua',
     scale: 0.94,
     defaultColliderRadius: 0.72,
@@ -87,7 +87,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   desk2_corner_weathered: {
     key: 'desk2_corner_weathered',
-    url: '/models/desk2_corner_weathered.glb',
+    url: './models/desk2_corner_weathered.glb',
     label: 'Meja Sudut Tua',
     scale: 0.96,
     defaultColliderRadius: 0.78,
@@ -96,7 +96,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   // PSX Derelict Hospital Props Pack
   hospital_bed: {
     key: 'hospital_bed',
-    url: '/models/hospital_bed.glb',
+    url: './models/hospital_bed.glb',
     label: 'Ranjang Rumah Sakit',
     scale: 1.0,
     defaultColliderRadius: 0.72,
@@ -104,7 +104,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   wheelchair: {
     key: 'wheelchair',
-    url: '/models/wheelchair.glb',
+    url: './models/wheelchair.glb',
     label: 'Kursi Roda',
     scale: 1.0,
     defaultColliderRadius: 0.45,
@@ -112,7 +112,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   medicine_trolley: {
     key: 'medicine_trolley',
-    url: '/models/medicine_trolley.glb',
+    url: './models/medicine_trolley.glb',
     label: 'Troli Obat',
     scale: 1.0,
     defaultColliderRadius: 0.42,
@@ -121,7 +121,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   stretcher_trolley: {
     key: 'stretcher_trolley',
-    url: '/models/stretcher_trolley.glb',
+    url: './models/stretcher_trolley.glb',
     label: 'Brankar Pasien',
     scale: 1.0,
     defaultColliderRadius: 0.68,
@@ -130,7 +130,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   waiting_chairs_row: {
     key: 'waiting_chairs_row',
-    url: '/models/waiting_chairs_row.glb',
+    url: './models/waiting_chairs_row.glb',
     label: 'Kursi Tunggu',
     scale: 1.0,
     defaultColliderRadius: 0.55,
@@ -138,7 +138,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   iv_stand: {
     key: 'iv_stand',
-    url: '/models/iv_stand.glb',
+    url: './models/iv_stand.glb',
     label: 'Tiang Infus',
     scale: 1.0,
     defaultColliderRadius: 0.3,
@@ -146,7 +146,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   bp_monitor_stand: {
     key: 'bp_monitor_stand',
-    url: '/models/bp_monitor_stand.glb',
+    url: './models/bp_monitor_stand.glb',
     label: 'Monitor Medis',
     scale: 1.0,
     defaultColliderRadius: 0.34,
@@ -154,7 +154,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   oxygen_cylinder_trolley: {
     key: 'oxygen_cylinder_trolley',
-    url: '/models/oxygen_cylinder_trolley.glb',
+    url: './models/oxygen_cylinder_trolley.glb',
     label: 'Tabung Oksigen',
     scale: 1.0,
     defaultColliderRadius: 0.3,
@@ -162,7 +162,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   overbed_table: {
     key: 'overbed_table',
-    url: '/models/overbed_table.glb',
+    url: './models/overbed_table.glb',
     label: 'Meja Pasien',
     scale: 1.0,
     defaultColliderRadius: 0.42,
@@ -171,7 +171,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   ward_locker: {
     key: 'ward_locker',
-    url: '/models/ward_locker.glb',
+    url: './models/ward_locker.glb',
     label: 'Nakas Pasien',
     scale: 1.0,
     defaultColliderRadius: 0.36,
@@ -180,7 +180,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   privacy_screen: {
     key: 'privacy_screen',
-    url: '/models/privacy_screen.glb',
+    url: './models/privacy_screen.glb',
     label: 'Sekat Tirai',
     scale: 1.0,
     defaultColliderRadius: 0.52,
@@ -188,7 +188,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
   },
   debris_pile: {
     key: 'debris_pile',
-    url: '/models/debris_pile.glb',
+    url: './models/debris_pile.glb',
     label: 'Puing Runtuhan',
     scale: 1.0,
     defaultColliderRadius: 0.45,
@@ -252,6 +252,26 @@ export class GlbAssetLibrary {
 
   public isLoaded(key: GlbAssetKey): boolean {
     return this.cache.has(key);
+  }
+
+  /** Pre-upload all GLB textures to GPU so opening doors & turning corners has 0ms upload stutter! */
+  public warmUpTextures(renderer: THREE.WebGLRenderer): void {
+    this.cache.forEach((group) => {
+      group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          mats.forEach((m) => {
+            if (!m) return;
+            const std = m as THREE.MeshStandardMaterial;
+            if (std.map) renderer.initTexture(std.map);
+            if (std.normalMap) renderer.initTexture(std.normalMap);
+            if (std.roughnessMap) renderer.initTexture(std.roughnessMap);
+            if (std.emissiveMap) renderer.initTexture(std.emissiveMap);
+          });
+        }
+      });
+    });
   }
 
   public instantiate(key: GlbAssetKey): InstantiatedGlbAsset {
