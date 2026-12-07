@@ -12,8 +12,20 @@ export interface GlbAssetSpec {
   url: string;
   label: string;
   scale: number;
-  isContainer: boolean;
   defaultColliderRadius: number;
+}
+
+export interface DrawerPartInfo {
+  name: string;
+  label: string;
+  object: THREE.Object3D;
+  baseZ: number;
+  slideDist: number;
+  /** Thin hitbox centered on the drawer's FRONT face only (in drawer's local space) */
+  frontHitCenter: THREE.Vector3;
+  frontHitSize: THREE.Vector3;
+  /** Optional inside loot spawn point in drawer's local space */
+  insideAnchorLocal: THREE.Vector3 | null;
 }
 
 export interface LootAnchorInfo {
@@ -25,9 +37,8 @@ export interface LootAnchorInfo {
 
 export interface InstantiatedGlbAsset {
   root: THREE.Group;
-  doorL: THREE.Object3D | null;
-  doorR: THREE.Object3D | null;
-  anchors: LootAnchorInfo[];
+  drawers: DrawerPartInfo[];
+  surfaceAnchors: LootAnchorInfo[];
 }
 
 export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
@@ -36,7 +47,6 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     url: '/models/file_cabinet_larger.glb',
     label: 'Lemari Arsip',
     scale: 0.92,
-    isContainer: true,
     defaultColliderRadius: 0.56,
   },
   book_case_with_back: {
@@ -44,7 +54,6 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     url: '/models/book_case_with_back.glb',
     label: 'Rak Buku',
     scale: 0.88,
-    isContainer: false,
     defaultColliderRadius: 0.52,
   },
   desk2_alt3_weathered: {
@@ -52,7 +61,6 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     url: '/models/desk2_alt3_weathered.glb',
     label: 'Meja Kerja Tua',
     scale: 0.78,
-    isContainer: false,
     defaultColliderRadius: 0.62,
   },
   desk2_corner_weathered: {
@@ -60,7 +68,6 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     url: '/models/desk2_corner_weathered.glb',
     label: 'Meja Sudut Tua',
     scale: 0.72,
-    isContainer: false,
     defaultColliderRadius: 0.68,
   },
 };
@@ -120,7 +127,6 @@ export class GlbAssetLibrary {
       cloned.scale.setScalar(spec.scale);
       root.add(cloned);
     } else {
-      // Minimal procedural fallback if GLB hasn't loaded yet
       const fallback = new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.95, 0.55),
         new THREE.MeshStandardMaterial({ color: 0x3b4240, roughness: 0.85 })
@@ -132,35 +138,81 @@ export class GlbAssetLibrary {
     root.updateMatrixWorld(true);
     const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
 
-    let doorL: THREE.Object3D | null = null;
-    let doorR: THREE.Object3D | null = null;
-    const anchors: LootAnchorInfo[] = [];
+    const drawers: DrawerPartInfo[] = [];
+    const surfaceAnchors: LootAnchorInfo[] = [];
 
     root.traverse((obj) => {
-      if (obj.name === 'Door_L') doorL = obj;
-      if (obj.name === 'Door_R') doorR = obj;
-      if (obj.name.startsWith('Spawn_')) {
+      // Match Drawer_1, Drawer_2, Drawer_3 (and Blender .001 suffixes)
+      if (obj.name.startsWith('Drawer_')) {
+        const mesh = obj as THREE.Mesh;
+        const localBox = new THREE.Box3();
+        if (mesh.isMesh && mesh.geometry) {
+          mesh.geometry.computeBoundingBox();
+          if (mesh.geometry.boundingBox) {
+            localBox.copy(mesh.geometry.boundingBox);
+          }
+        }
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        localBox.getSize(size);
+        localBox.getCenter(center);
+
+        // Front face is at localBox.max.z (+Z in glTF)! Make a thin hitbox ONLY on the front panel/handle!
+        const frontHitSize = new THREE.Vector3(
+          Math.max(0.28, size.x),
+          Math.max(0.16, size.y),
+          0.11
+        );
+        const frontHitCenter = new THREE.Vector3(
+          center.x,
+          center.y,
+          localBox.max.z - 0.01
+        );
+
+        let insideAnchorLocal: THREE.Vector3 | null = null;
+        for (const child of obj.children) {
+          if (child.name.startsWith('Spawn_Inside')) {
+            insideAnchorLocal = child.position.clone();
+            break;
+          }
+        }
+
+        const label = obj.name.includes('1')
+          ? 'Laci Bawah'
+          : obj.name.includes('2')
+            ? 'Laci Tengah'
+            : 'Laci Atas';
+
+        drawers.push({
+          name: obj.name,
+          label,
+          object: obj,
+          baseZ: obj.position.z,
+          slideDist: 0.44,
+          frontHitCenter,
+          frontHitSize,
+          insideAnchorLocal,
+        });
+      } else if (obj.name.startsWith('Spawn_Top') || obj.name.startsWith('Spawn_Shelf')) {
         const worldPos = new THREE.Vector3();
         obj.getWorldPosition(worldPos);
         const localPos = worldPos.applyMatrix4(invRoot);
-        const isInside = obj.name.startsWith('Spawn_Inside');
-        anchors.push({
+        surfaceAnchors.push({
           name: obj.name,
-          kind: isInside ? 'inside' : 'surface',
+          kind: 'surface',
           localPos,
         });
       }
     });
 
-    // Fallback default anchors if model had none
-    if (anchors.length === 0) {
-      anchors.push({
+    if (surfaceAnchors.length === 0 && drawers.length === 0) {
+      surfaceAnchors.push({
         name: 'Spawn_Top_Fallback',
         kind: 'surface',
         localPos: new THREE.Vector3(0, 0.92, 0),
       });
     }
 
-    return { root, doorL, doorR, anchors };
+    return { root, drawers, surfaceAnchors };
   }
 }
