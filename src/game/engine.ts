@@ -1586,7 +1586,7 @@ export class HorrorGameEngine {
       bed: 'hospital_bed',
       wheelchair: 'wheelchair',
       cart: 'medicine_trolley',
-      operating_table: 'stretcher_trolley',
+      stretcher: 'stretcher_trolley',
       bench: 'waiting_chairs_row',
       iv_stand: 'iv_stand',
       bp_monitor: 'bp_monitor_stand',

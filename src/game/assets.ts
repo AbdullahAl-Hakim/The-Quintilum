@@ -29,6 +29,8 @@ export interface GlbAssetSpec {
   surfaceAnchorY?: number;
   /** Auto-center X/Z & ground minY = 0 on load for third-party GLBs */
   autoGround?: boolean;
+  /** Disable dynamic shadow casting on high-poly decorative GLBs for steady 60FPS */
+  castShadow?: boolean;
 }
 
 export interface DrawerPartInfo {
@@ -65,6 +67,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     label: 'Lemari Arsip',
     scale: 1.0,
     defaultColliderRadius: 0.6,
+    castShadow: true,
   },
   book_case_with_back: {
     key: 'book_case_with_back',
@@ -72,6 +75,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     label: 'Rak Buku',
     scale: 0.95,
     defaultColliderRadius: 0.56,
+    castShadow: true,
   },
   desk2_alt3_weathered: {
     key: 'desk2_alt3_weathered',
@@ -79,6 +83,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     label: 'Meja Kerja Tua',
     scale: 0.94,
     defaultColliderRadius: 0.72,
+    castShadow: true,
   },
   desk2_corner_weathered: {
     key: 'desk2_corner_weathered',
@@ -86,6 +91,7 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     label: 'Meja Sudut Tua',
     scale: 0.96,
     defaultColliderRadius: 0.78,
+    castShadow: true,
   },
   // PSX Derelict Hospital Props Pack
   hospital_bed: {
@@ -207,7 +213,7 @@ export class GlbAssetLibrary {
           scene.traverse((obj) => {
             if ((obj as THREE.Mesh).isMesh) {
               const mesh = obj as THREE.Mesh;
-              mesh.castShadow = true;
+              mesh.castShadow = Boolean(spec.castShadow);
               mesh.receiveShadow = true;
               const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
               mats.forEach((m) => {

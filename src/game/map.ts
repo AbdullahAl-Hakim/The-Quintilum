@@ -50,7 +50,8 @@ export interface PropDef {
     | 'overbed_table'
     | 'ward_locker'
     | 'privacy_screen'
-    | 'debris_pile';
+    | 'debris_pile'
+    | 'stretcher';
   gx: number;
   gz: number;
   offsetX?: number;
@@ -204,7 +205,6 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     { kind: 'cart', gx: 14, gz: 7, offsetX: 0.3, offsetZ: -0.4, rotY: -0.3, collides: false },
     { kind: 'bp_monitor', gx: 11, gz: 7, offsetX: -0.35, offsetZ: -0.55, rotY: 0.5, collides: true, radius: 0.34 },
     { kind: 'oxygen_trolley', gx: 13, gz: 7, offsetX: 0.45, offsetZ: 0.55, rotY: -0.6, collides: true, radius: 0.3 },
-    { kind: 'overbed_table', gx: 12, gz: 6, offsetX: 0.65, offsetZ: 0.25, rotY: 0, collides: true, radius: 0.4 },
     { kind: 'decon_arch', gx: 10, gz: 1, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
     { kind: 'decon_arch', gx: 14, gz: 1, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
     { kind: 'decon_arch', gx: 10, gz: 12, offsetX: 0, offsetZ: 1.5, rotY: Math.PI / 2, collides: false },
@@ -384,8 +384,8 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     // Ruang Loker Selatan (11..13, 7..9)
     { kind: 'bench', gx: 12, gz: 8, offsetX: 0, offsetZ: -0.2, rotY: 0, collides: true, radius: 0.45 },
     // Area Brankar / Gurneys (15..19, 7..9)
-    { kind: 'operating_table', gx: 16, gz: 8, offsetX: 0, offsetZ: 0, rotY: 0, collides: true, radius: 0.7 },
-    { kind: 'operating_table', gx: 18, gz: 8, offsetX: 0, offsetZ: 0.2, rotY: 0.15, collides: true, radius: 0.7 },
+    { kind: 'stretcher', gx: 16, gz: 8, offsetX: 0, offsetZ: 0, rotY: 0, collides: true, radius: 0.7 },
+    { kind: 'stretcher', gx: 18, gz: 8, offsetX: 0, offsetZ: 0.2, rotY: 0.15, collides: true, radius: 0.7 },
     { kind: 'privacy_screen', gx: 17, gz: 9, offsetX: 0, offsetZ: 0.55, rotY: 0, collides: true, radius: 0.45 },
     { kind: 'bp_monitor', gx: 15, gz: 8, offsetX: -0.55, offsetZ: 0.2, rotY: 0.8, collides: true, radius: 0.34 },
     { kind: 'cart', gx: 19, gz: 7, offsetX: 0.4, offsetZ: -0.3, rotY: -0.4, collides: false },
@@ -531,27 +531,27 @@ export const FLOOR_1_CONFIG: FloorConfig = {
     { kind: 'glb_file_cabinet', gx: 10, gz: 11, offsetX: -0.82, offsetZ: 0.1, rotY: Math.PI / 2, collides: true, radius: 0.56 },
     { kind: 'glb_file_cabinet', gx: 21, gz: 9, offsetX: 0.82, offsetZ: 0, rotY: -Math.PI / 2, collides: true, radius: 0.56 },
     { kind: 'glb_desk', gx: 15, gz: 11, offsetX: 0, offsetZ: 0.65, rotY: Math.PI, collides: true, radius: 0.62 },
-    { kind: 'cart', gx: 10, gz: 9, offsetX: 0, offsetZ: -0.3, rotY: 0.4, collides: false },
+    { kind: 'debris_pile', gx: 10, gz: 9, offsetX: 0, offsetZ: -0.3, rotY: 0.4, collides: false },
     { kind: 'debris_pile', gx: 11, gz: 3, offsetX: 0, offsetZ: -0.8, rotY: 0.5, collides: false },
     { kind: 'debris_pile', gx: 17, gz: 11, offsetX: 0.2, offsetZ: 0.8, rotY: 1.9, collides: false },
     { kind: 'glb_bookcase', gx: 19, gz: 3, offsetX: 0, offsetZ: -0.95, rotY: 0, collides: true, radius: 0.52 },
   ],
   lamps: [
     // Concrete Pillars & West arrival
-    { gx: 4, gz: 5, color: 0xc29e6b, intensity: 1.55, hasLight: true, alarmRed: true },
-    { gx: 8, gz: 5, color: 0x8ea39d, intensity: 1.35, hasLight: true, alarmRed: true },
-    { gx: 11, gz: 4, color: 0x8ea39d, intensity: 1.25, hasLight: true, alarmRed: true },
+    { gx: 4, gz: 5, color: 0xd4b27d, intensity: 1.85, hasLight: true, alarmRed: true },
+    { gx: 8, gz: 5, color: 0x9eb5ae, intensity: 1.65, hasLight: true, alarmRed: true },
+    { gx: 11, gz: 4, color: 0x9eb5ae, intensity: 1.55, hasLight: true, alarmRed: true },
     // North Pipe Corridor
-    { gx: 12, gz: 1, color: 0x6ea69e, intensity: 1.4, hasLight: true, alarmRed: true },
-    { gx: 17, gz: 3, color: 0x7ea69e, intensity: 1.3, hasLight: true, alarmRed: true },
+    { gx: 12, gz: 1, color: 0x82b8b0, intensity: 1.7, hasLight: true, alarmRed: true },
+    { gx: 17, gz: 3, color: 0x90bab2, intensity: 1.6, hasLight: true, alarmRed: true },
     // Noisy Generator Room (Dramatic Red Emergency Glow!)
-    { gx: 15, gz: 6, color: 0xe63529, intensity: 1.9, hasLight: true },
+    { gx: 15, gz: 6, color: 0xe64539, intensity: 2.0, hasLight: true },
     // Dead Ends & Water Puddles
-    { gx: 6, gz: 11, color: 0x8f8a6e, intensity: 1.15, hasLight: true },
-    { gx: 11, gz: 11, color: 0x8f8a6e, intensity: 1.15, hasLight: true },
-    { gx: 17, gz: 10, color: 0x5c9db8, intensity: 1.4, hasLight: true, alarmRed: true },
+    { gx: 6, gz: 11, color: 0xa6a082, intensity: 1.45, hasLight: true },
+    { gx: 11, gz: 11, color: 0xa6a082, intensity: 1.45, hasLight: true },
+    { gx: 17, gz: 10, color: 0x72b2cc, intensity: 1.7, hasLight: true, alarmRed: true },
     // East Exit Spine
-    { gx: 20, gz: 5, color: 0xe69e4c, intensity: 1.7, hasLight: true, alarmRed: true },
+    { gx: 20, gz: 5, color: 0xf0aa5a, intensity: 1.9, hasLight: true, alarmRed: true },
   ],
   glassPatches: [
     { gx: 9, gz: 5, radius: 0.85 },

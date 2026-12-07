@@ -726,10 +726,10 @@ export function createTextureBundle(): TextureBundle {
   const [bwr, bwrctx] = makeCanvas(512, 512);
 
   const bwGrad = bwctx.createLinearGradient(0, 0, 0, 512);
-  bwGrad.addColorStop(0, '#2a2e2c');
-  bwGrad.addColorStop(0.45, '#3b403c');
-  bwGrad.addColorStop(0.82, '#2d322d');
-  bwGrad.addColorStop(1, '#1b1f1c');
+  bwGrad.addColorStop(0, '#5a625e');
+  bwGrad.addColorStop(0.45, '#727a74');
+  bwGrad.addColorStop(0.82, '#5c645e');
+  bwGrad.addColorStop(1, '#414844');
   bwctx.fillStyle = bwGrad;
   bwctx.fillRect(0, 0, 512, 512);
 
@@ -790,9 +790,9 @@ export function createTextureBundle(): TextureBundle {
   bwctx.beginPath();
   bwctx.rect(0, 434, 512, 34);
   bwctx.clip();
-  bwctx.fillStyle = 'rgba(150, 114, 28, 0.62)';
+  bwctx.fillStyle = 'rgba(204, 158, 38, 0.82)';
   bwctx.fillRect(0, 434, 512, 34);
-  bwctx.fillStyle = 'rgba(18, 20, 18, 0.78)';
+  bwctx.fillStyle = 'rgba(24, 26, 24, 0.85)';
   for (let x = -64; x < 576; x += 48) {
     bwctx.beginPath();
     bwctx.moveTo(x, 468);
@@ -813,7 +813,7 @@ export function createTextureBundle(): TextureBundle {
   const [bfb, bfbctx] = makeCanvas(512, 512);
   const [bfr, bfrctx] = makeCanvas(512, 512);
 
-  bfctx.fillStyle = '#2b2f2d';
+  bfctx.fillStyle = '#565e5a';
   bfctx.fillRect(0, 0, 512, 512);
   bfbctx.fillStyle = '#808080';
   bfbctx.fillRect(0, 0, 512, 512);
@@ -868,16 +868,16 @@ export function createTextureBundle(): TextureBundle {
   const basementFloorBump = track(configureTexture(bfb, 1, 1, false));
   const basementFloorRough = track(configureTexture(bfr, 1, 1, false));
 
-  // 15c. Basement Dark Industrial Concrete Ceiling (512x512)
+  // 15c. Basement Industrial Concrete Ceiling (512x512)
   const [bcc, bcctx] = makeCanvas(512, 512);
   const [bcb, bcbctx] = makeCanvas(512, 512);
-  bcctx.fillStyle = '#202423';
+  bcctx.fillStyle = '#4c5450';
   bcctx.fillRect(0, 0, 512, 512);
   bcbctx.fillStyle = '#808080';
   bcbctx.fillRect(0, 0, 512, 512);
 
   // Heavy steel beam ribbing across ceiling
-  bcctx.fillStyle = '#151817';
+  bcctx.fillStyle = '#333a37';
   bcctx.fillRect(0, 0, 512, 28);
   bcctx.fillRect(0, 242, 512, 28);
   bcctx.fillRect(0, 0, 22, 512);
