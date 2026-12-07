@@ -37,7 +37,9 @@ export interface PropDef {
     | 'chem_shelf'
     | 'decon_arch'
     | 'stair_down'
-    | 'stair_up';
+    | 'stair_up'
+    | 'leaking_pipe'
+    | 'water_puddle';
   gx: number;
   gz: number;
   offsetX?: number;
@@ -60,6 +62,7 @@ export interface LampSpec {
 export interface FloorConfig {
   id: FloorId;
   floorNumber: number;
+  theme: 'clinical' | 'basement';
   title: string;
   subtitle: string;
   nextFloorId: FloorId | null;
@@ -86,6 +89,7 @@ export interface FloorConfig {
   props: PropDef[];
   lamps: LampSpec[];
   glassPatches: Array<{ gx: number; gz: number; radius: number }>;
+  waterPuddles: Array<{ gx: number; gz: number; radius: number }>;
   bloodSpots: Array<{ gx: number; gz: number; s: number; r: number }>;
   patrolWaypoints: GridPoint[];
   titleShowcase: {
@@ -107,6 +111,7 @@ export const WALL_HEIGHT = 3.5;
 export const FLOOR_3_CONFIG: FloorConfig = {
   id: 'floor3',
   floorNumber: 3,
+  theme: 'clinical',
   title: 'LANTAI 3 — LABORATORIUM RISET',
   subtitle: 'THE QUINTILUM • SEKTOR RISET',
   nextFloorId: 'floor2',
@@ -236,6 +241,7 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     { gx: 11, gz: 7, radius: 0.82 },
     { gx: 3, gz: 8, radius: 0.85 },
   ],
+  waterPuddles: [],
   bloodSpots: [
     { gx: 12, gz: 7, s: 1.9, r: 0.4 },
     { gx: 6, gz: 7, s: 1.5, r: 1.2 },
@@ -259,14 +265,15 @@ export const FLOOR_3_CONFIG: FloorConfig = {
 export const FLOOR_2_CONFIG: FloorConfig = {
   id: 'floor2',
   floorNumber: 2,
+  theme: 'clinical',
   title: 'LANTAI 2 — BANGSAL RUMAH SAKIT',
   subtitle: 'THE QUINTILUM • BANGSAL RAWAT INAP',
-  nextFloorId: null, // Ready for 'floor1' (Basement) next!
+  nextFloorId: 'floor1',
   prevFloorId: 'floor3',
   keyLabel: 'Kartu Akses Bangsal L2',
   lockedRoomLabel: 'Ruang Isolasi',
   exitLabel: 'Tangga Turun (Basement)',
-  hasExitGate: true,
+  hasExitGate: false,
   width: 29,
   height: 11,
   rawMap: [
@@ -275,7 +282,7 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     '#####...#...#...#...#...#####', // 02
     '#####...#...#...#...#...#####', // 03
     '#...##D###D###D###L###D##...#', // 04 StairsUp(1-3) | D(6,4) D(10,4) D(14,4) L(18,4) D(22,4) | StairsDown(25-27)
-    '#.......................E...#', // 05 Long Corridor West(1..3) -> Center(4..23) -> E(24,5) -> StairsDown(25..27)
+    '#...........................#', // 05 Open Long Corridor all the way to Open East Stairwell -> Floor 1 Basement!
     '#...###D####D####D####D##...#', // 06 D(7,6) D(12,6) D(17,6) D(22,6)
     '#####.....#...#.....#...#####', // 07 WestWing(5-9)|LockersS(11-13)|Gurneys(15-19)|EastS(21-23)
     '#####.....D...#.....D...#####', // 08 Connecting loop doors D(10,8) & D(20,8)!
@@ -324,7 +331,7 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     { gx: 15, gz: 5, facing: 'S', title: 'LOKER UTARA ↑', subtitle: 'AREA BRANKAR ↓', style: 'clinical', height: 2.25 },
     { gx: 17, gz: 5, facing: 'S', title: 'RUANG ISOLASI ↑', subtitle: 'TERKUNCI • KARTU AKSES L2', style: 'warning', height: 2.3 },
     { gx: 21, gz: 5, facing: 'S', title: 'SAYAP TIMUR', subtitle: 'TANGGA BASEMENT →', style: 'warning', height: 2.25 },
-    { gx: 23, gz: 5, facing: 'N', title: 'TANGGA TURUN →', subtitle: 'PASANG 4 SEKERING DI PANEL', style: 'exit', height: 2.3 },
+    { gx: 23, gz: 5, facing: 'N', title: 'TANGGA TURUN →', subtitle: 'AKSES TERBUKA KE BASEMENT', style: 'exit', height: 2.3 },
   ],
   props: [
     // Ruang Perawat (5..7, 1..3)
@@ -386,6 +393,7 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     { gx: 17, gz: 7, radius: 0.82 },
     { gx: 22, gz: 3, radius: 0.82 },
   ],
+  waterPuddles: [],
   bloodSpots: [
     { gx: 14, gz: 5, s: 1.9, r: 0.6 },
     { gx: 18, gz: 5, s: 1.5, r: 1.7 },
@@ -401,10 +409,142 @@ export const FLOOR_2_CONFIG: FloorConfig = {
   titleShowcase: { camX: 6, camZ: 5, lookX: 18, lookZ: 5, entX: 13, entZ: 5 },
 };
 
+/**
+ * FLOOR 1 / BASEMENT: UTILITY & SEWER (LANTAI 1 / BASEMENT: UTILITAS & PEMBUANGAN) — 25x13 Grid
+ */
+export const FLOOR_1_CONFIG: FloorConfig = {
+  id: 'floor1',
+  floorNumber: 1,
+  theme: 'basement',
+  title: 'LANTAI 1 — BASEMENT: UTILITAS & PEMBUANGAN',
+  subtitle: 'THE QUINTILUM • SEKTOR BASEMENT B1',
+  nextFloorId: null,
+  prevFloorId: 'floor2',
+  keyLabel: 'Kartu Akses Utilitas B1',
+  lockedRoomLabel: 'Ruang Generator Bising',
+  exitLabel: 'Pintu Keluar Utama',
+  hasExitGate: true,
+  width: 25,
+  height: 13,
+  rawMap: [
+    '#########################', // 00
+    '########..........#######', // 01 Lorong Pipa Bocor Utara (8..17)
+    '########.#......#.#######', // 02
+    '#####....#......#.....###', // 03 Pilar Beton Utara | Pipa | Lorong Timur
+    '#...##.#....###L###...###', // 04 StairsUp(1..3) | Pilar | L(15,4) Ruang Generator Bising (Terkunci)
+    '#...........#.....#...E.#', // 05 Main Utility Spine -> Generator(13..17) -> Exit Gate E(22,5) -> Freedom(23,5)!
+    '#...##.#....#.....#...###', // 06
+    '#####.......#.....#...###', // 07
+    '#####.######.######...###', // 08 Passages to Dead Ends & Water Puddles
+    '#####.#....#.#........###', // 09 Dead End 1 (5) | Dead End 2 (7..10) | Water Puddles (14..21)
+    '#####.#..#.#.#..##....###', // 10
+    '#####....#...#........###', // 11
+    '#########################', // 12
+  ],
+  fuseBoxGrid: { x: 21, z: 4 },
+  fuseBoxFacing: 'W',
+  exitGrid: { x: 22, z: 5 },
+  exitFacing: 'W',
+  stairUpGrid: { x: 2, z: 5 },
+  playerSpawn: { x: 4, z: 5 },
+  playerSpawnYaw: -Math.PI / 2,
+  entitySpawn: { x: 19, z: 10 },
+  lockedDoorGrids: [{ x: 15, z: 4 }],
+  rooms: [
+    { id: 'stairs_up_b1', name: 'Tangga Naik (Lantai 2)', shortName: 'TANGGA ↑', minX: 1, maxX: 3, minZ: 4, maxZ: 6, lightColor: 0xc29e6b, lightIntensity: 0.85 },
+    { id: 'pillars', name: 'Area Pilar Beton', shortName: 'PILAR BETON', minX: 5, maxX: 11, minZ: 3, maxZ: 7, lightColor: 0x8ea39d, lightIntensity: 0.78 },
+    { id: 'pipe_corridor', name: 'Lorong Pipa Bocor', shortName: 'PIPA BOCOR', minX: 8, maxX: 17, minZ: 1, maxZ: 3, lightColor: 0x6ea69e, lightIntensity: 0.76 },
+    { id: 'generator_room', name: 'Ruang Generator Bising', shortName: 'GENERATOR', minX: 13, maxX: 17, minZ: 5, maxZ: 7, lightColor: 0xd93829, lightIntensity: 1.0, isLocked: true },
+    { id: 'dead_end_1', name: 'Jalan Buntu Barat', shortName: 'BUNTU 1', minX: 5, maxX: 8, minZ: 9, maxZ: 11, lightColor: 0x7a8580, lightIntensity: 0.65 },
+    { id: 'dead_end_2', name: 'Jalan Buntu Tengah', shortName: 'BUNTU 2', minX: 10, maxX: 12, minZ: 9, maxZ: 11, lightColor: 0x7a8580, lightIntensity: 0.65 },
+    { id: 'water_puddles', name: 'Area Genangan Air', shortName: 'GENANGAN AIR', minX: 14, maxX: 21, minZ: 9, maxZ: 11, lightColor: 0x5c9db8, lightIntensity: 0.8 },
+    { id: 'exit_bay', name: 'Akses Pintu Keluar', shortName: 'EXIT', minX: 19, maxX: 21, minZ: 3, maxZ: 7, lightColor: 0xe69e4c, lightIntensity: 0.92 },
+  ],
+  lockers: [
+    { id: 'B1_01', x: 5, z: 3, facing: 'E', roomId: 'pillars' },
+    { id: 'B1_02', x: 11, z: 7, facing: 'W', roomId: 'pillars' },
+    { id: 'B1_03', x: 8, z: 1, facing: 'S', roomId: 'pipe_corridor' },
+    { id: 'B1_04', x: 17, z: 1, facing: 'S', roomId: 'pipe_corridor' },
+    { id: 'B1_05', x: 8, z: 11, facing: 'N', roomId: 'dead_end_1' },
+    { id: 'B1_06', x: 12, z: 11, facing: 'N', roomId: 'dead_end_2' },
+    { id: 'B1_07', x: 14, z: 11, facing: 'N', roomId: 'water_puddles' },
+    { id: 'B1_08', x: 21, z: 11, facing: 'N', roomId: 'water_puddles' },
+    { id: 'B1_09', x: 13, z: 7, facing: 'E', roomId: 'generator_room' },
+  ],
+  wallSigns: [
+    { gx: 4, gz: 5, facing: 'S', title: '← TANGGA NAIK', subtitle: 'KEMBALI KE LANTAI 2', style: 'exit', height: 2.25 },
+    { gx: 6, gz: 5, facing: 'S', title: 'BASEMENT B1', subtitle: 'UTILITAS & PEMBUANGAN', style: 'warning', height: 2.3 },
+    { gx: 10, gz: 1, facing: 'S', title: 'LORONG PIPA BOCOR', subtitle: 'AWAS AIR & KEBISINGAN', style: 'warning', height: 2.25 },
+    { gx: 15, gz: 3, facing: 'N', title: 'RUANG GENERATOR', subtitle: 'TERKUNCI • KARTU AKSES B1', style: 'warning', height: 2.3 },
+    { gx: 21, gz: 6, facing: 'W', title: 'PINTU KELUAR →', subtitle: 'PASANG 4 SEKERING UTAMA', style: 'exit', height: 2.3 },
+    { gx: 18, gz: 11, facing: 'N', title: 'GENANGAN AIR', subtitle: 'JONGKOK [C] AGAR SENYAP', style: 'clinical', height: 2.2 },
+  ],
+  props: [
+    // Noisy Generator Room (13..17, 5..7)
+    { kind: 'generator', gx: 14, gz: 6, offsetX: -0.2, offsetZ: 0, rotY: 0, collides: true, radius: 0.72 },
+    { kind: 'generator', gx: 16, gz: 6, offsetX: 0.2, offsetZ: 0, rotY: Math.PI, collides: true, radius: 0.72 },
+    { kind: 'cabinet', gx: 17, gz: 7, offsetX: 0.7, offsetZ: 0.5, rotY: -Math.PI / 2, collides: true, radius: 0.5 },
+    // Leaking Pipes overhead along North Pipe Corridor & East Utility Spine!
+    { kind: 'leaking_pipe', gx: 10, gz: 1, offsetX: 0, offsetZ: -0.6, rotY: 0, collides: false },
+    { kind: 'leaking_pipe', gx: 13, gz: 1, offsetX: 0, offsetZ: -0.6, rotY: 0, collides: false },
+    { kind: 'leaking_pipe', gx: 16, gz: 1, offsetX: 0, offsetZ: -0.6, rotY: 0, collides: false },
+    { kind: 'leaking_pipe', gx: 19, gz: 5, offsetX: 0.6, offsetZ: 0, rotY: Math.PI / 2, collides: false },
+    { kind: 'leaking_pipe', gx: 19, gz: 9, offsetX: 0.6, offsetZ: 0, rotY: Math.PI / 2, collides: false },
+    // Utility clutter in Concrete Pillars & Dead Ends
+    { kind: 'chem_shelf', gx: 6, gz: 3, offsetX: 0, offsetZ: -0.75, rotY: 0, collides: true, radius: 0.55 },
+    { kind: 'cabinet', gx: 5, gz: 11, offsetX: -0.75, offsetZ: 0.4, rotY: Math.PI / 2, collides: true, radius: 0.5 },
+    { kind: 'cart', gx: 10, gz: 9, offsetX: 0, offsetZ: -0.3, rotY: 0.4, collides: false },
+    { kind: 'bench', gx: 19, gz: 3, offsetX: 0, offsetZ: -0.75, rotY: 0, collides: true, radius: 0.45 },
+  ],
+  lamps: [
+    // Concrete Pillars & West arrival
+    { gx: 4, gz: 5, color: 0xc29e6b, intensity: 1.55, hasLight: true, alarmRed: true },
+    { gx: 8, gz: 5, color: 0x8ea39d, intensity: 1.35, hasLight: true, alarmRed: true },
+    { gx: 11, gz: 4, color: 0x8ea39d, intensity: 1.25, hasLight: true, alarmRed: true },
+    // North Pipe Corridor
+    { gx: 12, gz: 1, color: 0x6ea69e, intensity: 1.4, hasLight: true, alarmRed: true },
+    { gx: 17, gz: 3, color: 0x7ea69e, intensity: 1.3, hasLight: true, alarmRed: true },
+    // Noisy Generator Room (Dramatic Red Emergency Glow!)
+    { gx: 15, gz: 6, color: 0xe63529, intensity: 1.9, hasLight: true },
+    // Dead Ends & Water Puddles
+    { gx: 6, gz: 11, color: 0x8f8a6e, intensity: 1.15, hasLight: true },
+    { gx: 11, gz: 11, color: 0x8f8a6e, intensity: 1.15, hasLight: true },
+    { gx: 17, gz: 10, color: 0x5c9db8, intensity: 1.4, hasLight: true, alarmRed: true },
+    // East Exit Spine
+    { gx: 20, gz: 5, color: 0xe69e4c, intensity: 1.7, hasLight: true, alarmRed: true },
+  ],
+  glassPatches: [
+    { gx: 9, gz: 5, radius: 0.85 },
+    { gx: 18, gz: 3, radius: 0.85 },
+  ],
+  waterPuddles: [
+    { gx: 10, gz: 1, radius: 1.15 },
+    { gx: 14, gz: 1, radius: 1.2 },
+    { gx: 15, gz: 9, radius: 1.35 },
+    { gx: 18, gz: 9, radius: 1.35 },
+    { gx: 16, gz: 11, radius: 1.4 },
+    { gx: 19, gz: 11, radius: 1.35 },
+    { gx: 20, gz: 8, radius: 1.15 },
+    { gx: 6, gz: 10, radius: 1.1 },
+  ],
+  bloodSpots: [
+    { gx: 15, gz: 5, s: 1.9, r: 0.5 },
+    { gx: 8, gz: 5, s: 1.6, r: 1.4 },
+    { gx: 19, gz: 5, s: 1.7, r: -0.6 },
+    { gx: 11, gz: 11, s: 1.5, r: 2.0 },
+  ],
+  patrolWaypoints: [
+    { x: 6, z: 5 }, { x: 10, z: 5 }, { x: 10, z: 1 }, { x: 15, z: 1 },
+    { x: 19, z: 3 }, { x: 20, z: 5 }, { x: 20, z: 9 }, { x: 16, z: 11 },
+    { x: 11, z: 11 }, { x: 6, z: 11 }, { x: 15, z: 6 },
+  ],
+  titleShowcase: { camX: 6, camZ: 5, lookX: 16, lookZ: 5, entX: 11, entZ: 5 },
+};
+
 export const FLOOR_CONFIGS: Record<FloorId, FloorConfig> = {
   floor3: FLOOR_3_CONFIG,
   floor2: FLOOR_2_CONFIG,
-  floor1: FLOOR_2_CONFIG, // placeholder until Floor 1 Basement is built
+  floor1: FLOOR_1_CONFIG,
 };
 
 // Dynamic Live ES Module Bindings — updated atomically by setActiveFloor()!
@@ -427,6 +567,7 @@ export let WALL_SIGNS = ACTIVE_FLOOR.wallSigns;
 export let PROPS = ACTIVE_FLOOR.props;
 export let LAMP_SPECS = ACTIVE_FLOOR.lamps;
 export let GLASS_PATCHES = ACTIVE_FLOOR.glassPatches;
+export let WATER_PUDDLES = ACTIVE_FLOOR.waterPuddles;
 export let PATROL_WAYPOINTS = ACTIVE_FLOOR.patrolWaypoints;
 
 export function setActiveFloor(floorId: FloorId): FloorConfig {
@@ -450,6 +591,7 @@ export function setActiveFloor(floorId: FloorId): FloorConfig {
   PROPS = cfg.props;
   LAMP_SPECS = cfg.lamps;
   GLASS_PATCHES = cfg.glassPatches;
+  WATER_PUDDLES = cfg.waterPuddles;
   PATROL_WAYPOINTS = cfg.patrolWaypoints;
   return cfg;
 }
@@ -516,6 +658,9 @@ export function getRoomAt(gx: number, gz: number): RoomZone | null {
 export function getRoomNameAt(gx: number, gz: number): string {
   const r = getRoomAt(gx, gz);
   if (r) return r.name;
+  if (ACTIVE_FLOOR.id === 'floor1') {
+    return 'Basement B1: Utilitas & Pembuangan';
+  }
   if (ACTIVE_FLOOR.id === 'floor2') {
     if (gz === 5) return 'Lorong Utama Panjang';
     return 'Bangsal Lantai 2';
@@ -737,6 +882,9 @@ export function generateRunItems(difficulty: Difficulty): {
   keyRoomName: string;
   totalNotes: number;
 } {
+  if (ACTIVE_FLOOR.id === 'floor1') {
+    return generateFloor1Items(difficulty);
+  }
   if (ACTIVE_FLOOR.id === 'floor2') {
     return generateFloor2Items(difficulty);
   }
@@ -1147,6 +1295,201 @@ function generateFloor2Items(difficulty: Difficulty): {
       gz: spot.gz,
       offsetX: 0.15,
       offsetZ: -0.1,
+      y: spot.y,
+      roomName: getRoomNameAt(spot.gx, spot.gz),
+      note,
+    });
+  });
+
+  return { items, keyRoomName, totalNotes: notesData.length };
+}
+
+function generateFloor1Items(difficulty: Difficulty): {
+  items: SpawnedItemDef[];
+  keyRoomName: string;
+  totalNotes: number;
+} {
+  const unlockedReachable = computeReachableSet(PLAYER_SPAWN_GRID, false);
+  const usedCoords = new Set<string>();
+  const reserve = (gx: number, gz: number) => usedCoords.add(`${gx},${gz}`);
+
+  for (const lk of LOCKER_DEFS) reserve(lk.x, lk.z);
+  reserve(PLAYER_SPAWN_GRID.x, PLAYER_SPAWN_GRID.z);
+  reserve(FUSE_BOX_GRID.x, FUSE_BOX_GRID.z);
+
+  const items: SpawnedItemDef[] = [];
+
+  // 1. Guaranteed fuse inside locked Noisy Generator Room (13..17, 5..7)
+  const genSpot = pickRandom([
+    { gx: 15, gz: 5, ox: 0, oz: 0, y: 0.88 },
+    { gx: 15, gz: 7, ox: 0, oz: 0, y: 0.88 },
+  ]);
+  reserve(genSpot.gx, genSpot.gz);
+  items.push({
+    id: 'f1_fuse_gen',
+    kind: 'fuse',
+    gx: genSpot.gx,
+    gz: genSpot.gz,
+    offsetX: genSpot.ox,
+    offsetZ: genSpot.oz,
+    y: genSpot.y,
+    roomName: 'Ruang Generator Bising',
+  });
+
+  // 2. Remaining 3 fuses across Pipe Corridor, Dead Ends, and Water Puddles
+  const fuseWings: { gx: number; gz: number; y: number }[][] = [
+    [{ gx: 12, gz: 1, y: 0.88 }, { gx: 16, gz: 1, y: 0.88 }], // Leaking Pipe Corridor
+    [{ gx: 6, gz: 11, y: 0.88 }, { gx: 10, gz: 11, y: 0.88 }], // Dead Ends
+    [{ gx: 16, gz: 9, y: 0.88 }, { gx: 20, gz: 11, y: 0.88 }], // Water Puddles
+  ];
+
+  fuseWings.forEach((candidates, idx) => {
+    const valid = candidates.filter(
+      (c) => unlockedReachable.has(`${c.gx},${c.gz}`) && !usedCoords.has(`${c.gx},${c.gz}`)
+    );
+    const pick = pickRandom(valid);
+    reserve(pick.gx, pick.gz);
+    items.push({
+      id: `f1_fuse_${idx + 1}`,
+      kind: 'fuse',
+      gx: pick.gx,
+      gz: pick.gz,
+      offsetX: 0,
+      offsetZ: 0,
+      y: pick.y,
+      roomName: getRoomNameAt(pick.gx, pick.gz),
+    });
+  });
+
+  // 3. Kartu Akses Utilitas B1 (unlocks Ruang Generator Bising)
+  const keyCandidates = shuffle([
+    { gx: 7, gz: 11, y: 0.88 },  // Dead End 1
+    { gx: 11, gz: 11, y: 0.88 }, // Dead End 2
+    { gx: 9, gz: 1, y: 0.88 },   // Pipe Corridor
+    { gx: 15, gz: 11, y: 0.88 }, // Water Puddles
+  ]).filter((c) => unlockedReachable.has(`${c.gx},${c.gz}`) && !usedCoords.has(`${c.gx},${c.gz}`));
+
+  const keySpot = keyCandidates[0];
+  reserve(keySpot.gx, keySpot.gz);
+  const keyRoomName = getRoomNameAt(keySpot.gx, keySpot.gz);
+  items.push({
+    id: 'f1_key_gen',
+    kind: 'doctor_key',
+    gx: keySpot.gx,
+    gz: keySpot.gz,
+    offsetX: 0.08,
+    offsetZ: -0.05,
+    y: keySpot.y,
+    roomName: keyRoomName,
+  });
+
+  // 4. Spare batteries
+  const batteryCount = difficulty === 'normal' ? 5 : 4;
+  const batteryPool = shuffle([
+    { gx: 6, gz: 4, y: 0.16 }, { gx: 11, gz: 5, y: 0.16 }, { gx: 13, gz: 1, y: 0.16 },
+    { gx: 5, gz: 9, y: 0.16 }, { gx: 18, gz: 11, y: 0.16 }, { gx: 20, gz: 3, y: 0.16 },
+  ]).filter((c) => !usedCoords.has(`${c.gx},${c.gz}`));
+
+  for (let i = 0; i < Math.min(batteryCount, batteryPool.length); i++) {
+    const b = batteryPool[i];
+    reserve(b.gx, b.gz);
+    items.push({
+      id: `f1_bat_${i}`,
+      kind: 'battery',
+      gx: b.gx,
+      gz: b.gz,
+      offsetX: (Math.random() - 0.5) * 0.35,
+      offsetZ: (Math.random() - 0.5) * 0.35,
+      y: b.y,
+      roomName: getRoomNameAt(b.gx, b.gz),
+    });
+  }
+
+  // 5. Throwable bottles
+  const bottlePool = shuffle([
+    { gx: 8, gz: 7 }, { gx: 11, gz: 1 }, { gx: 19, gz: 7 },
+    { gx: 17, gz: 9 }, { gx: 7, gz: 9 },
+  ]).filter((c) => !usedCoords.has(`${c.gx},${c.gz}`));
+
+  for (let i = 0; i < Math.min(5, bottlePool.length); i++) {
+    const bt = bottlePool[i];
+    reserve(bt.gx, bt.gz);
+    items.push({
+      id: `f1_bot_${i}`,
+      kind: 'bottle',
+      gx: bt.gx,
+      gz: bt.gz,
+      offsetX: (Math.random() - 0.5) * 0.3,
+      offsetZ: (Math.random() - 0.5) * 0.3,
+      y: 0.18,
+      roomName: getRoomNameAt(bt.gx, bt.gz),
+    });
+  }
+
+  // 6. Medkit
+  if (difficulty === 'normal') {
+    const medCandidates = shuffle([
+      { gx: 19, gz: 4 }, { gx: 10, gz: 3 }, { gx: 14, gz: 5 },
+    ]).filter((c) => !usedCoords.has(`${c.gx},${c.gz}`));
+    if (medCandidates.length > 0) {
+      const m = medCandidates[0];
+      reserve(m.gx, m.gz);
+      items.push({
+        id: 'f1_medkit_1',
+        kind: 'medkit',
+        gx: m.gx,
+        gz: m.gz,
+        offsetX: 0,
+        offsetZ: 0,
+        y: 0.18,
+        roomName: getRoomNameAt(m.gx, m.gz),
+      });
+    }
+  }
+
+  // 7. Basement B1 Lore Notes
+  const notesData: { spot: { gx: number; gz: number; y: number }; note: LoreNote }[] = [
+    {
+      spot: { gx: 6, gz: 5, y: 0.88 },
+      note: {
+        id: 'note_b1_entry',
+        code: 'BASEMENT-B1 // KELUAR',
+        title: 'PINTU KELUAR TERAKHIR THE QUINTILUM',
+        date: '14 November 1998 — 03:20 WIB',
+        author: 'Kepala Teknisi — Ir. Darmawan',
+        body: [
+          'Ini lantai terbawah gedung. Pintu Keluar Utama berada di ujung paling timur Basement, tepat di samping Panel Daya Utama.',
+          'Waspadai Genangan Air di saluran selatan & Lorong Pipa Bocor — berjongkoklah [C] agar langkahmu tidak mencipratkan air yang menarik Entitas 09!',
+          `Kartu Akses Ruang Generator Bising terakhir tertinggal di ${keyRoomName}.`,
+        ],
+        highlight: `PETUNJUK: Kartu Akses Utilitas B1 berada di ${keyRoomName.toUpperCase()}.`,
+      },
+    },
+    {
+      spot: { gx: 16, gz: 5, y: 0.88 },
+      note: {
+        id: 'note_b1_gen',
+        code: 'GENSET-B1 // AKHIR',
+        title: 'KABUR SEBELUM PINTU TERTUTUP',
+        date: '14 November 1998 — 03:45 WIB',
+        author: 'Kepala Keamanan — H. Pranoto',
+        body: [
+          'Setelah 4 sekering terpasang di Panel Daya Timur dan tuas ditarik, gerbang baja Pintu Keluar Utama akan terbuka penuh menuju luar gedung.',
+          'Bertahanlah di sekitar Pilar Beton sampai gerbang terbuka, lalu lari keluar dari The Quintilum!',
+        ],
+        highlight: 'PERINGATAN: Ini tahap pelarian terakhir!',
+      },
+    },
+  ];
+
+  notesData.forEach(({ spot, note }) => {
+    items.push({
+      id: note.id,
+      kind: 'note',
+      gx: spot.gx,
+      gz: spot.gz,
+      offsetX: 0.15,
+      offsetZ: -0.12,
       y: spot.y,
       roomName: getRoomNameAt(spot.gx, spot.gz),
       note,

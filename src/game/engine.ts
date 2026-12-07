@@ -32,6 +32,7 @@ import {
   TILE_SIZE,
   WALL_HEIGHT,
   WALL_SIGNS,
+  WATER_PUDDLES,
   worldToGrid,
 } from './map';
 import { createTextureBundle, TextureBundle } from './textures';
@@ -487,7 +488,7 @@ export class HorrorGameEngine {
   }
 
   private isInsideDownStairBay(gx: number, gz: number): boolean {
-    if (EXIT_FACING !== 'W') return false;
+    if (EXIT_FACING !== 'W' || !ACTIVE_FLOOR.nextFloorId) return false;
     return gx > EXIT_GRID.x && gx <= EXIT_GRID.x + 3 && Math.abs(gz - EXIT_GRID.z) <= 1;
   }
 
@@ -497,24 +498,34 @@ export class HorrorGameEngine {
   }
 
   private buildStaticHospital(): void {
+    const isBasement = ACTIVE_FLOOR.theme === 'basement';
+    const activeFloorMap = isBasement ? this.textures.basementFloorMap : this.textures.floorMap;
+    const activeFloorBump = isBasement ? this.textures.basementFloorBump : this.textures.floorBump;
+    const activeFloorRough = isBasement ? this.textures.basementFloorRough : this.textures.floorRough;
+    const activeCeilMap = isBasement ? this.textures.basementCeilingMap : this.textures.ceilingMap;
+    const activeCeilBump = isBasement ? this.textures.basementCeilingBump : this.textures.ceilingBump;
+    const activeWallMap = isBasement ? this.textures.basementWallMap : this.textures.wallMap;
+    const activeWallBump = isBasement ? this.textures.basementWallBump : this.textures.wallBump;
+    const activeWallRough = isBasement ? this.textures.basementWallRough : this.textures.wallRough;
+
     // Instanced floor & ceiling tiles (1 draw call each!) with clean cutouts for vertical stairwells!
-    this.textures.floorMap.repeat.set(1, 1);
-    this.textures.floorBump.repeat.set(1, 1);
-    this.textures.floorRough.repeat.set(1, 1);
+    activeFloorMap.repeat.set(1, 1);
+    activeFloorBump.repeat.set(1, 1);
+    activeFloorRough.repeat.set(1, 1);
     const floorMat = new THREE.MeshStandardMaterial({
-      map: this.textures.floorMap,
-      bumpMap: this.textures.floorBump,
-      bumpScale: 0.035,
-      roughnessMap: this.textures.floorRough,
-      roughness: 0.85,
-      metalness: 0.12,
+      map: activeFloorMap,
+      bumpMap: activeFloorBump,
+      bumpScale: isBasement ? 0.05 : 0.035,
+      roughnessMap: activeFloorRough,
+      roughness: isBasement ? 0.72 : 0.85,
+      metalness: isBasement ? 0.18 : 0.12,
     });
-    this.textures.ceilingMap.repeat.set(1, 1);
-    this.textures.ceilingBump.repeat.set(1, 1);
+    activeCeilMap.repeat.set(1, 1);
+    activeCeilBump.repeat.set(1, 1);
     const ceilMat = new THREE.MeshStandardMaterial({
-      map: this.textures.ceilingMap,
-      bumpMap: this.textures.ceilingBump,
-      bumpScale: 0.03,
+      map: activeCeilMap,
+      bumpMap: activeCeilBump,
+      bumpScale: 0.035,
       roughness: 0.94,
     });
 
@@ -571,10 +582,10 @@ export class HorrorGameEngine {
 
     // Solid Wall tiles (InstancedMesh for crisp 60FPS!)
     const wallMat = new THREE.MeshStandardMaterial({
-      map: this.textures.wallMap,
-      bumpMap: this.textures.wallBump,
-      bumpScale: 0.04,
-      roughnessMap: this.textures.wallRough,
+      map: activeWallMap,
+      bumpMap: activeWallBump,
+      bumpScale: isBasement ? 0.055 : 0.04,
+      roughnessMap: activeWallRough,
       roughness: 0.88,
       metalness: 0.06,
     });
@@ -622,9 +633,14 @@ export class HorrorGameEngine {
    *   lx = 5.8..8.3 : Mid-Landing Bordes Tengah (lz = -1.8..+1.8, ly = -1.75)
    */
   private buildSchoolStairwells(): void {
+    const isBasement = ACTIVE_FLOOR.theme === 'basement';
+    const baseWallTex = isBasement ? this.textures.basementWallMap : this.textures.wallMap;
+    const baseFloorTex = isBasement ? this.textures.basementFloorMap : this.textures.floorMap;
+    const baseCeilTex = isBasement ? this.textures.basementCeilingMap : this.textures.ceilingMap;
+
     const concreteMat = new THREE.MeshStandardMaterial({
-      map: this.textures.floorMap,
-      color: 0x8b9496,
+      map: baseFloorTex,
+      color: isBasement ? 0x9ca3a0 : 0x8b9496,
       roughness: 0.85,
       metalness: 0.1,
     });
@@ -639,7 +655,7 @@ export class HorrorGameEngine {
     });
     // Helper: creates wall material with exact world-scale UV repeat matching corridor walls (3.0m x 3.5m per tile!)
     const makeTiledWallMat = (repeatX: number, repeatY: number) => {
-      const mapClone = this.textures.wallMap.clone();
+      const mapClone = baseWallTex.clone();
       mapClone.wrapS = THREE.RepeatWrapping;
       mapClone.wrapT = THREE.RepeatWrapping;
       mapClone.repeat.set(repeatX, repeatY);
@@ -657,7 +673,7 @@ export class HorrorGameEngine {
     const fullFrontMat = makeTiledWallMat(4.0 / TILE_SIZE, 1);
 
     const shaftCeilMat = new THREE.MeshStandardMaterial({
-      map: this.textures.ceilingMap,
+      map: baseCeilTex,
       roughness: 0.92,
     });
     const railMat = new THREE.MeshStandardMaterial({
@@ -842,8 +858,8 @@ export class HorrorGameEngine {
       }
     };
 
-    // East Downward Stairwell behind EXIT_GRID (originZ + 0.35 aligns outer shaft wall flush at ep.z - 1.50!)
-    if (EXIT_FACING === 'W') {
+    // East Downward Stairwell behind EXIT_GRID (only on floors that connect down to nextFloorId!)
+    if (EXIT_FACING === 'W' && ACTIVE_FLOOR.nextFloorId) {
       const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
       addSchoolStaircase({
         mode: 'down',
@@ -1401,6 +1417,18 @@ export class HorrorGameEngine {
       this.exitLight,
       this.freedomLight
     );
+
+    // Bright misty outdoor freedom backdrop behind the final Basement Exit Door!
+    if (!ACTIVE_FLOOR.nextFloorId) {
+      const freedomBack = new THREE.Mesh(
+        new THREE.PlaneGeometry(TILE_SIZE + 0.8, WALL_HEIGHT),
+        new THREE.MeshBasicMaterial({ color: 0xb7d8e0 })
+      );
+      freedomBack.position.set(0, WALL_HEIGHT / 2, TILE_SIZE * 1.1);
+      freedomBack.rotation.y = Math.PI;
+      exitGroup.add(freedomBack);
+    }
+
     this.levelGroup.add(exitGroup);
   }
 
@@ -1676,6 +1704,35 @@ export class HorrorGameEngine {
           g.add(postL, postR, beam);
           break;
         }
+        case 'leaking_pipe': {
+          // Heavy industrial basement overhead sewer/steam pipe with red shutoff valve & flange rings
+          const pipeMat = new THREE.MeshStandardMaterial({
+            map: this.textures.metalRustMap,
+            color: 0x5c5349,
+            roughness: 0.62,
+            metalness: 0.72,
+          });
+          const valveMat = new THREE.MeshStandardMaterial({
+            color: 0xa82820,
+            roughness: 0.48,
+            metalness: 0.4,
+          });
+          const mainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.95, 10), pipeMat);
+          mainPipe.rotation.z = Math.PI / 2;
+          mainPipe.position.set(0, WALL_HEIGHT - 0.48, 0);
+          const subPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.95, 8), pipeMat);
+          subPipe.rotation.z = Math.PI / 2;
+          subPipe.position.set(0, WALL_HEIGHT - 0.76, 0.14);
+          const flangeL = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 10), darkMetal);
+          flangeL.rotation.z = Math.PI / 2;
+          flangeL.position.set(-0.9, WALL_HEIGHT - 0.48, 0);
+          const flangeR = flangeL.clone();
+          flangeR.position.x = 0.9;
+          const valve = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 6, 12), valveMat);
+          valve.position.set(0, WALL_HEIGHT - 0.82, 0.26);
+          g.add(mainPipe, subPipe, flangeL, flangeR, valve);
+          break;
+        }
         case 'stair_down': {
           // Descending concrete staircase in East stairwell (Tangga Turun -> Lantai 2)
           const stairMat = new THREE.MeshStandardMaterial({ color: 0x3b4447, roughness: 0.85 });
@@ -1786,6 +1843,25 @@ export class HorrorGameEngine {
     }
     shardInst.instanceMatrix.needsUpdate = true;
     this.levelGroup.add(shardInst);
+
+    // 2b. Glossy Reflective Water Puddles (Basement stealth hazard — crouching = silent!)
+    if (WATER_PUDDLES.length > 0) {
+      const puddleMat = new THREE.MeshStandardMaterial({
+        color: 0x1a3542,
+        roughness: 0.06,
+        metalness: 0.65,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      for (const wp of WATER_PUDDLES) {
+        const p = gridToWorld(wp.gx, wp.gz);
+        const puddle = new THREE.Mesh(new THREE.CircleGeometry(wp.radius, 18), puddleMat);
+        puddle.rotation.x = -Math.PI / 2;
+        puddle.position.set(p.x, 0.011, p.z);
+        this.levelGroup.add(puddle);
+      }
+    }
 
     // 3. Dramatic red warning across Koridor Melingkar Selatan facing player spawn
     const wpWarn = gridToWorld(10, 11);
@@ -3570,9 +3646,10 @@ export class HorrorGameEngine {
         }
         targetNoise = this.isSprinting ? 0.95 : effCrouch ? 0.12 : 0.42;
 
-        // Broken glass crunch check (silent while crouching!)
+        // Broken glass crunch & Basement water puddle splash check (silent while crouching!)
         this.glassCrunchCooldown = Math.max(0, this.glassCrunchCooldown - dt);
         if (!effCrouch && this.glassCrunchCooldown <= 0) {
+          let triggeredHazard = false;
           for (const gp of GLASS_PATCHES) {
             const gwp = gridToWorld(gp.gx, gp.gz);
             if (Math.hypot(this.px - gwp.x, this.pz - gwp.z) < gp.radius) {
@@ -3581,12 +3658,39 @@ export class HorrorGameEngine {
               this.emitSound({ x: this.px, z: this.pz, radius: 20, priority: 7, kind: 'sprint' });
               this.showToast('Kaca pecah berderak! Jongkok [C] agar senyap.', 'warn', 2.4);
               targetNoise = 0.96;
+              triggeredHazard = true;
               break;
+            }
+          }
+          if (!triggeredHazard && WATER_PUDDLES.length > 0) {
+            for (const wp of WATER_PUDDLES) {
+              const wwp = gridToWorld(wp.gx, wp.gz);
+              if (Math.hypot(this.px - wwp.x, this.pz - wwp.z) < wp.radius) {
+                this.glassCrunchCooldown = 1.4;
+                this.audio.playPlayerFootstep('sprint');
+                this.emitSound({ x: this.px, z: this.pz, radius: 17, priority: 6, kind: 'sprint' });
+                this.showToast('Cipratan air! Jongkok [C] agar langkahmu senyap.', 'warn', 2.2);
+                targetNoise = 0.85;
+                break;
+              }
             }
           }
         }
       } else {
         targetNoise = 0.04;
+      }
+
+      // Final Basement Exit Door Victory Escape (on Floor 1 where hasExitGate === true && nextFloorId === null!)
+      if (ACTIVE_FLOOR.hasExitGate && !ACTIVE_FLOOR.nextFloorId && this.exitOpen) {
+        const ep = gridToWorld(EXIT_GRID.x, EXIT_GRID.z);
+        if (this.px > ep.x + 0.45 && Math.abs(this.pz - ep.z) < TILE_SIZE * 0.7) {
+          this.phase = 'victory';
+          this.showBlueprint = false;
+          this.exitPointerLock();
+          this.audio.playExitUnlocked();
+          this.emitHud();
+          return;
+        }
       }
 
       // Seamless Real-Time 3D School Stairwell Mid-Landing (Bordes Tengah) Floor Swap!

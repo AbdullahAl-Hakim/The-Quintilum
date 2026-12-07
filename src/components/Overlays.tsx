@@ -19,6 +19,7 @@ const GRAPHICS_OPTIONS: { id: GraphicsQuality; label: string }[] = [
 const FLOOR_OPTIONS: { id: FloorId; label: string }[] = [
   { id: 'floor3', label: 'LANTAI 3 (LAB RISET)' },
   { id: 'floor2', label: 'LANTAI 2 (BANGSAL RS)' },
+  { id: 'floor1', label: 'LANTAI 1 (BASEMENT)' },
 ];
 
 function formatTime(sec: number): string {
@@ -90,7 +91,12 @@ export const TitleOverlay: React.FC<TitleProps> = ({
       {/* Main Left-Anchored Atmospheric Title */}
       <div className="relative my-auto max-w-xl">
         <div className="font-mono-doc text-[11px] tracking-[0.34em] text-cyan-400/85 uppercase">
-          THE QUINTILUM • {floorId === 'floor2' ? 'LANTAI 2: BANGSAL RUMAH SAKIT' : 'LANTAI 3: LABORATORIUM RISET'}
+          THE QUINTILUM •{' '}
+          {floorId === 'floor1'
+            ? 'LANTAI 1: BASEMENT UTILITAS & PEMBUANGAN'
+            : floorId === 'floor2'
+            ? 'LANTAI 2: BANGSAL RUMAH SAKIT'
+            : 'LANTAI 3: LABORATORIUM RISET'}
         </div>
         <h1 className="font-display animate-tube-flicker mt-2 text-6xl sm:text-8xl font-bold tracking-[0.14em] text-[#eceae0] drop-shadow-[0_10px_40px_rgba(0,0,0,0.95)] leading-none">
           THE <span className="text-red-500">QUINTILUM</span>

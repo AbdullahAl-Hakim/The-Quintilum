@@ -46,6 +46,14 @@ export interface TextureBundle {
   floorRough: THREE.CanvasTexture;
   ceilingMap: THREE.CanvasTexture;
   ceilingBump: THREE.CanvasTexture;
+  basementWallMap: THREE.CanvasTexture;
+  basementWallBump: THREE.CanvasTexture;
+  basementWallRough: THREE.CanvasTexture;
+  basementFloorMap: THREE.CanvasTexture;
+  basementFloorBump: THREE.CanvasTexture;
+  basementFloorRough: THREE.CanvasTexture;
+  basementCeilingMap: THREE.CanvasTexture;
+  basementCeilingBump: THREE.CanvasTexture;
   lockerFrontMap: THREE.CanvasTexture;
   lockerSideMap: THREE.CanvasTexture;
   doorWoodMap: THREE.CanvasTexture;
@@ -709,6 +717,188 @@ export function createTextureBundle(): TextureBundle {
     return track(t);
   };
 
+  // 15. BASEMENT UTILITY & SEWER TEXTURES (Raw damp concrete, moss, water seepage & faded yellow-black hazard stripe!)
+  const bsmRand = mulberry32(4091);
+
+  // 15a. Basement Wall (512x512)
+  const [bwc, bwctx] = makeCanvas(512, 512);
+  const [bwb, bwbctx] = makeCanvas(512, 512);
+  const [bwr, bwrctx] = makeCanvas(512, 512);
+
+  const bwGrad = bwctx.createLinearGradient(0, 0, 0, 512);
+  bwGrad.addColorStop(0, '#2a2e2c');
+  bwGrad.addColorStop(0.45, '#3b403c');
+  bwGrad.addColorStop(0.82, '#2d322d');
+  bwGrad.addColorStop(1, '#1b1f1c');
+  bwctx.fillStyle = bwGrad;
+  bwctx.fillRect(0, 0, 512, 512);
+
+  bwbctx.fillStyle = '#808080';
+  bwbctx.fillRect(0, 0, 512, 512);
+  bwrctx.fillStyle = '#dcdcdc';
+  bwrctx.fillRect(0, 0, 512, 512);
+
+  // Concrete formwork panel joints & tie-rod holes
+  bwctx.strokeStyle = 'rgba(14, 16, 15, 0.55)';
+  bwctx.lineWidth = 3;
+  bwbctx.strokeStyle = '#303030';
+  bwbctx.lineWidth = 4;
+  for (let y = 128; y < 512; y += 128) {
+    bwctx.beginPath(); bwctx.moveTo(0, y); bwctx.lineTo(512, y); bwctx.stroke();
+    bwbctx.beginPath(); bwbctx.moveTo(0, y); bwbctx.lineTo(512, y); bwbctx.stroke();
+  }
+  for (let x = 256; x < 512; x += 256) {
+    bwctx.beginPath(); bwctx.moveTo(x, 0); bwctx.lineTo(x, 512); bwctx.stroke();
+    bwbctx.beginPath(); bwbctx.moveTo(x, 0); bwbctx.lineTo(x, 512); bwbctx.stroke();
+  }
+
+  // Concrete aggregate grain + damp moss & rust blotches
+  for (let i = 0; i < 110; i++) {
+    const x = bsmRand() * 512;
+    const y = bsmRand() * 512;
+    const r = 10 + bsmRand() * 54;
+    const g = bwctx.createRadialGradient(x, y, 2, x, y, r);
+    const kind = bsmRand();
+    if (kind < 0.45) {
+      g.addColorStop(0, `rgba(18, 28, 20, ${0.18 + bsmRand() * 0.25})`); // dark moss/damp
+    } else if (kind < 0.75) {
+      g.addColorStop(0, `rgba(74, 46, 26, ${0.12 + bsmRand() * 0.18})`); // rust stain
+    } else {
+      g.addColorStop(0, `rgba(82, 86, 80, ${0.08 + bsmRand() * 0.12})`); // pale concrete
+    }
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    bwctx.fillStyle = g;
+    bwctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  // Vertical water seepage streaks from ceiling pipes (wet glossy roughness!)
+  for (let i = 0; i < 28; i++) {
+    const sx = bsmRand() * 512;
+    const sw = 4 + bsmRand() * 14;
+    const sh = 140 + bsmRand() * 340;
+    const sg = bwctx.createLinearGradient(sx, 0, sx, sh);
+    sg.addColorStop(0, 'rgba(12, 16, 14, 0.52)');
+    sg.addColorStop(1, 'rgba(12, 16, 14, 0)');
+    bwctx.fillStyle = sg;
+    bwctx.fillRect(sx, 0, sw, sh);
+    bwrctx.fillStyle = 'rgba(70, 70, 70, 0.55)';
+    bwrctx.fillRect(sx, 0, sw, sh * 0.85);
+  }
+
+  // Faded industrial yellow-black hazard stripe near bottom (y = 432..468)
+  bwctx.save();
+  bwctx.beginPath();
+  bwctx.rect(0, 434, 512, 34);
+  bwctx.clip();
+  bwctx.fillStyle = 'rgba(150, 114, 28, 0.62)';
+  bwctx.fillRect(0, 434, 512, 34);
+  bwctx.fillStyle = 'rgba(18, 20, 18, 0.78)';
+  for (let x = -64; x < 576; x += 48) {
+    bwctx.beginPath();
+    bwctx.moveTo(x, 468);
+    bwctx.lineTo(x + 22, 468);
+    bwctx.lineTo(x + 42, 434);
+    bwctx.lineTo(x + 20, 434);
+    bwctx.closePath();
+    bwctx.fill();
+  }
+  bwctx.restore();
+
+  const basementWallMap = track(configureTexture(bwc, 1, 1, true));
+  const basementWallBump = track(configureTexture(bwb, 1, 1, false));
+  const basementWallRough = track(configureTexture(bwr, 1, 1, false));
+
+  // 15b. Basement Wet Concrete Floor with Drain Grate (512x512)
+  const [bfc, bfctx] = makeCanvas(512, 512);
+  const [bfb, bfbctx] = makeCanvas(512, 512);
+  const [bfr, bfrctx] = makeCanvas(512, 512);
+
+  bfctx.fillStyle = '#2b2f2d';
+  bfctx.fillRect(0, 0, 512, 512);
+  bfbctx.fillStyle = '#808080';
+  bfbctx.fillRect(0, 0, 512, 512);
+  bfrctx.fillStyle = '#b0b0b0';
+  bfrctx.fillRect(0, 0, 512, 512);
+
+  // Concrete slab expansion seams
+  bfctx.strokeStyle = 'rgba(12, 14, 13, 0.75)';
+  bfctx.lineWidth = 4;
+  bfbctx.strokeStyle = '#242424';
+  bfbctx.lineWidth = 5;
+  bfctx.strokeRect(2, 2, 508, 508);
+  bfbctx.strokeRect(2, 2, 508, 508);
+  bfctx.beginPath();
+  bfctx.moveTo(256, 0); bfctx.lineTo(256, 512);
+  bfctx.moveTo(0, 256); bfctx.lineTo(512, 256);
+  bfctx.stroke();
+
+  // Damp glossy patches & grit on floor
+  for (let i = 0; i < 90; i++) {
+    const x = bsmRand() * 512;
+    const y = bsmRand() * 512;
+    const r = 14 + bsmRand() * 56;
+    const wet = bsmRand() > 0.55;
+    const g = bfctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, wet ? 'rgba(14, 22, 22, 0.34)' : 'rgba(62, 65, 60, 0.16)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    bfctx.fillStyle = g;
+    bfctx.fillRect(x - r, y - r, r * 2, r * 2);
+    if (wet) {
+      bfrctx.fillStyle = 'rgba(42, 42, 42, 0.5)';
+      bfrctx.beginPath();
+      bfrctx.arc(x, y, r * 0.7, 0, Math.PI * 2);
+      bfrctx.fill();
+    }
+  }
+
+  // Subtle rusted sewer drainage strip in corner of slab
+  bfctx.fillStyle = '#181b1a';
+  bfctx.fillRect(204, 204, 104, 104);
+  bfctx.strokeStyle = '#4c3e2e';
+  bfctx.lineWidth = 5;
+  bfctx.strokeRect(204, 204, 104, 104);
+  for (let gx = 216; gx <= 296; gx += 16) {
+    bfctx.fillStyle = '#3a342c';
+    bfctx.fillRect(gx, 208, 6, 96);
+    bfbctx.fillStyle = '#c0c0c0';
+    bfbctx.fillRect(gx, 208, 6, 96);
+  }
+
+  const basementFloorMap = track(configureTexture(bfc, 1, 1, true));
+  const basementFloorBump = track(configureTexture(bfb, 1, 1, false));
+  const basementFloorRough = track(configureTexture(bfr, 1, 1, false));
+
+  // 15c. Basement Dark Industrial Concrete Ceiling (512x512)
+  const [bcc, bcctx] = makeCanvas(512, 512);
+  const [bcb, bcbctx] = makeCanvas(512, 512);
+  bcctx.fillStyle = '#202423';
+  bcctx.fillRect(0, 0, 512, 512);
+  bcbctx.fillStyle = '#808080';
+  bcbctx.fillRect(0, 0, 512, 512);
+
+  // Heavy steel beam ribbing across ceiling
+  bcctx.fillStyle = '#151817';
+  bcctx.fillRect(0, 0, 512, 28);
+  bcctx.fillRect(0, 242, 512, 28);
+  bcctx.fillRect(0, 0, 22, 512);
+  bcbctx.fillStyle = '#c8c8c8';
+  bcbctx.fillRect(0, 0, 512, 28);
+  bcbctx.fillRect(0, 242, 512, 28);
+
+  for (let i = 0; i < 45; i++) {
+    const x = bsmRand() * 512;
+    const y = bsmRand() * 512;
+    const r = 16 + bsmRand() * 48;
+    const g = bcctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, 'rgba(42, 32, 22, 0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    bcctx.fillStyle = g;
+    bcctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  const basementCeilingMap = track(configureTexture(bcc, 1, 1, true));
+  const basementCeilingBump = track(configureTexture(bcb, 1, 1, false));
+
   return {
     wallMap,
     wallBump,
@@ -718,6 +908,14 @@ export function createTextureBundle(): TextureBundle {
     floorRough,
     ceilingMap,
     ceilingBump,
+    basementWallMap,
+    basementWallBump,
+    basementWallRough,
+    basementFloorMap,
+    basementFloorBump,
+    basementFloorRough,
+    basementCeilingMap,
+    basementCeilingBump,
     lockerFrontMap,
     lockerSideMap,
     doorWoodMap,
