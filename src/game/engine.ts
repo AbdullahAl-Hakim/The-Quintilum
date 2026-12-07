@@ -421,7 +421,7 @@ export class HorrorGameEngine {
     this.audio = new HorrorAudioEngine();
 
     // Dynamic Flashlight (Warm tungsten beam with optimized 512x512 shadows + subtle volumetric cone)
-    this.flashlight = new THREE.SpotLight(0xfff0d4, 5.8, 25, Math.PI * 0.25, 0.56, 1.35);
+    this.flashlight = new THREE.SpotLight(0xfff0d4, 7.6, 29, Math.PI * 0.27, 0.58, 1.3);
     this.flashlight.castShadow = true;
     this.flashlight.shadow.mapSize.width = 512;
     this.flashlight.shadow.mapSize.height = 512;
@@ -4283,9 +4283,9 @@ export class HorrorGameEngine {
       .addScaledVector(fRight, 0.14)
       .add(new THREE.Vector3(0, -0.1, 0));
     this.flashlightTarget.position.copy(this.flashlight.position).addScaledVector(fDir, 10);
-    this.flashlight.intensity = 6.2 * flashMul;
+    this.flashlight.intensity = 7.8 * flashMul;
     this.flashlightFill.position.copy(this.camera.position);
-    this.flashlightFill.intensity = 0.72 * flashMul;
+    this.flashlightFill.intensity = 1.05 * flashMul;
 
     this.flashlightCone.visible = flashMul > 0.08 && !this.isHiding;
     this.flashlightCone.position.copy(this.flashlight.position);
