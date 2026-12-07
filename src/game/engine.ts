@@ -350,12 +350,12 @@ export class HorrorGameEngine {
     this.scene.background = new THREE.Color(0x05080a);
     this.scene.fog = new THREE.FogExp2(0x06090c, 0.048);
 
-    // Camera (far plane tuned to fog distance to cull hidden far geometry)
+    // Camera (far plane = 75 so the entire 60m Floor 2 Long Corridor renders cleanly without clipping!)
     this.camera = new THREE.PerspectiveCamera(
       72,
       container.clientWidth / Math.max(1, container.clientHeight),
       0.08,
-      38
+      75
     );
     this.scene.add(this.camera);
 
@@ -376,7 +376,8 @@ export class HorrorGameEngine {
     this.flashlight.shadow.mapSize.height = 512;
     this.flashlight.shadow.camera.near = 0.25;
     this.flashlight.shadow.camera.far = 22;
-    this.flashlight.shadow.bias = -0.0009;
+    this.flashlight.shadow.bias = -0.0005;
+    this.flashlight.shadow.normalBias = 0.04;
     this.flashlightTarget = new THREE.Object3D();
     this.scene.add(this.flashlight, this.flashlightTarget);
     this.flashlight.target = this.flashlightTarget;
@@ -731,13 +732,13 @@ export class HorrorGameEngine {
       centerWall.position.set(2.92, 0, 0);
       g.add(centerWall);
 
-      // Sloped ceiling soffit above Flight 2 so Lower Flight forms a clean enclosed tunnel flush with lower floor's ceiling!
+      // Sloped ceiling soffit above Flight 2: joins lowerDoorCeiling (lx=1.4, ly=0.0) seamlessly to Bordes (lx=5.8, ly=+1.75)!
       const railLen = Math.hypot(runTotal, 1.75);
       const slopeAng = Math.atan2(1.75, runTotal);
-      const soffit2 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.35, 0.22, flightW + 0.2), shaftCeilMat);
+      const soffit2 = new THREE.Mesh(new THREE.BoxGeometry(railLen + 0.2, 0.22, flightW + 0.24), shaftCeilMat);
       soffit2.rotation.z = slopeAng;
-      soffit2.position.set(3.6, -2.62 + 2.85, 0.92);
-      const lowerDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.2), shaftCeilMat);
+      soffit2.position.set(3.6, 0.875, 0.92);
+      const lowerDoorCeiling = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.22, flightW + 0.24), shaftCeilMat);
       lowerDoorCeiling.position.set(0.75, 0.0, 0.92);
       g.add(soffit2, lowerDoorCeiling);
 
