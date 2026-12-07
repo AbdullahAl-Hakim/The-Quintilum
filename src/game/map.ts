@@ -206,7 +206,6 @@ export const FLOOR_3_CONFIG: FloorConfig = {
     { kind: 'crt_desk', gx: 22, gz: 13, offsetX: 0.1, offsetZ: 0.65, rotY: Math.PI, collides: true, radius: 0.7 },
     { kind: 'server_rack', gx: 23, gz: 10, offsetX: 0.7, offsetZ: -0.4, rotY: -Math.PI / 2, collides: true, radius: 0.55 },
     { kind: 'cabinet', gx: 20, gz: 13, offsetX: -0.5, offsetZ: 0.7, rotY: Math.PI, collides: true, radius: 0.5 },
-    { kind: 'stair_down', gx: 21, gz: 7, offsetX: 0.2, offsetZ: 0, rotY: 0, collides: false },
   ],
   lamps: [
     { gx: 10, gz: 6, color: 0x4de2f2, intensity: 1.85, hasLight: true },
@@ -327,9 +326,6 @@ export const FLOOR_2_CONFIG: FloorConfig = {
     { gx: 23, gz: 5, facing: 'N', title: 'TANGGA TURUN →', subtitle: 'PASANG 4 SEKERING DI PANEL', style: 'exit', height: 2.3 },
   ],
   props: [
-    // Stairs Up (West) & Stairs Down (East)
-    { kind: 'stair_up', gx: 2, gz: 5, offsetX: -0.2, offsetZ: 0, rotY: 0, collides: false },
-    { kind: 'stair_down', gx: 26, gz: 5, offsetX: 0.2, offsetZ: 0, rotY: 0, collides: false },
     // Ruang Perawat (5..7, 1..3)
     { kind: 'crt_desk', gx: 6, gz: 1, offsetX: 0, offsetZ: -0.6, rotY: 0, collides: true, radius: 0.68 },
     { kind: 'cabinet', gx: 7, gz: 2, offsetX: 0.75, offsetZ: 0, rotY: -Math.PI / 2, collides: true, radius: 0.5 },
