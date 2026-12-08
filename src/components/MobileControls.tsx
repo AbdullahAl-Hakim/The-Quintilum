@@ -103,6 +103,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     }
   };
 
+  const isNativeApk =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
+        ?.isNativePlatform?.()
+    );
+
   const requestFullscreen = (e: React.TouchEvent | React.MouseEvent) => {
     e.stopPropagation();
     const docEl = document.documentElement;
@@ -132,15 +139,21 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </div>
       )}
 
-      {/* Fullscreen helper button (top center-right) */}
-      <button
-        onTouchStart={requestFullscreen}
-        onClick={requestFullscreen}
-        aria-label="Layar Penuh"
-        className="pointer-events-auto fixed top-3 right-28 flex h-9 w-9 items-center justify-center border border-zinc-700/70 bg-black/55 text-zinc-300 active:bg-zinc-700/70"
-      >
-        <Maximize2 className="h-4 w-4" />
-      </button>
+      {/* Fullscreen helper button (mobile web browser only; hidden in native Android APK which is already immersive) */}
+      {!isNativeApk && (
+        <button
+          onTouchStart={requestFullscreen}
+          onClick={requestFullscreen}
+          aria-label="Layar Penuh"
+          style={{
+            top: 'max(3.25rem, calc(env(safe-area-inset-top) + 2.75rem))',
+            right: 'max(0.85rem, env(safe-area-inset-right))',
+          }}
+          className="pointer-events-auto fixed flex h-8 w-8 items-center justify-center border border-zinc-700/70 bg-black/55 text-zinc-300 active:scale-95 active:bg-zinc-700/70"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+        </button>
+      )}
 
       {/* Bottom-Left: Virtual Analog Joystick (hidden while inside locker) */}
       {!hud.isHiding && (
@@ -150,14 +163,18 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onTouchMove={handleJoyMove}
           onTouchEnd={handleJoyEnd}
           onTouchCancel={handleJoyEnd}
-          className="pointer-events-auto fixed bottom-6 left-6 flex h-28 w-28 items-center justify-center rounded-full border border-zinc-600/60 bg-black/45 backdrop-blur-[2px]"
+          style={{
+            bottom: 'max(1rem, env(safe-area-inset-bottom))',
+            left: 'max(1.1rem, env(safe-area-inset-left))',
+          }}
+          className="pointer-events-auto fixed flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full border border-zinc-600/60 bg-black/45 backdrop-blur-[2px]"
         >
-          <div className="pointer-events-none absolute top-1.5 font-mono-doc text-[8px] tracking-widest text-zinc-500">
+          <div className="pointer-events-none absolute top-1.5 font-mono-doc text-[7.5px] sm:text-[8px] tracking-widest text-zinc-500">
             LARI
           </div>
           <div
             style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
-            className={`pointer-events-none flex h-12 w-12 items-center justify-center rounded-full border transition-colors ${
+            className={`pointer-events-none flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border transition-colors ${
               knob.sprinting
                 ? 'border-cyan-300 bg-cyan-500/40 shadow-[0_0_16px_rgba(34,211,238,0.5)]'
                 : 'border-zinc-400/80 bg-zinc-200/20'
@@ -169,7 +186,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       )}
 
       {/* Bottom-Right: Action Buttons Cluster */}
-      <div className="pointer-events-auto fixed bottom-5 right-5 flex flex-col items-end gap-2.5">
+      <div
+        style={{
+          bottom: 'max(1rem, env(safe-area-inset-bottom))',
+          right: 'max(1.1rem, env(safe-area-inset-right))',
+        }}
+        className="pointer-events-auto fixed flex flex-col items-end gap-2"
+      >
         {/* Contextual Interact Button (large thumb target when looking at drawer/door/item) */}
         {hud.prompt && (
           <button
@@ -177,10 +200,19 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               e.stopPropagation();
               onInteract();
             }}
-            className="flex items-center gap-2 border border-amber-400/85 bg-amber-950/80 px-4 py-3 font-mono-doc text-xs font-semibold tracking-[0.12em] text-amber-100 shadow-[0_0_20px_rgba(245,158,11,0.3)] active:scale-95"
+            className={`flex items-center gap-2 border px-3.5 py-2.5 font-mono-doc text-[11px] font-semibold tracking-[0.1em] active:scale-95 ${
+              hud.prompt.locked
+                ? 'border-red-500/80 bg-red-950/80 text-red-100 shadow-[0_0_16px_rgba(239,68,68,0.28)]'
+                : 'border-amber-400/85 bg-amber-950/80 text-amber-100 shadow-[0_0_20px_rgba(245,158,11,0.3)]'
+            }`}
           >
-            <Hand className="h-4 w-4 text-amber-300" />
-            <span>{hud.prompt.label}</span>
+            <Hand className={`h-4 w-4 shrink-0 ${hud.prompt.locked ? 'text-red-300' : 'text-amber-300'}`} />
+            <div className="text-left leading-tight">
+              <div>{hud.prompt.label}</div>
+              {hud.prompt.sublabel && (
+                <div className="text-[9px] font-normal opacity-80">{hud.prompt.sublabel}</div>
+              )}
+            </div>
           </button>
         )}
 

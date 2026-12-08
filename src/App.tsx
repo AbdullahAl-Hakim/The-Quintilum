@@ -58,7 +58,7 @@ export function App() {
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#040608]">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#040608]">
       {/* Full-viewport live 3D WebGL Canvas */}
       <div ref={containerRef} className="fixed inset-0 h-full w-full" />
 

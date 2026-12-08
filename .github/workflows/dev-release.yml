@@ -1,15 +1,15 @@
-name: Android Development Pre-Release
+name: Android Release
 
 on:
   push:
     tags:
-      - 'v*-dev*'
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.0-dev)'
+        description: 'Release tag (e.g. v0.2.2)'
         required: true
-        default: 'v0.1.0-dev'
+        default: 'v0.2.2'
 
 permissions:
   contents: write
@@ -52,27 +52,23 @@ jobs:
             TAG_NAME="${{ github.event.inputs.tag }}"
           fi
           echo "RELEASE_TAG=${TAG_NAME}" >> $GITHUB_ENV
-          cp android/app/build/outputs/apk/debug/app-debug.apk "The-Quintilum-${TAG_NAME}-android-debug.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Quintilum-${TAG_NAME}.apk"
 
-      - name: Publish GitHub Pre-Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: "The Quintilum ${{ env.RELEASE_TAG }} (Development Build)"
-          prerelease: true
+          name: "The Quintilum ${{ env.RELEASE_TAG }}"
+          prerelease: false
+          make_latest: 'true'
           generate_release_notes: true
           body: |
-            ## The Quintilum — Development Build (`${{ env.RELEASE_TAG }}`)
+            ## The Quintilum (${{ env.RELEASE_TAG }})
 
-            Build pengujian Android (Pre-release) dari branch **`main`** (versi bersih tanpa Mode Dev).
-
-            ### Fitur Utama di Build Ini
-            - **3 Lantai Terhubung Penuh (Tangga 3D Seamless):** Lantai 3 (Lab Riset) ↔ Lantai 2 (Bangsal RS) ↔ Lantai 1 (Basement Utilitas & Pembuangan).
-            - **Asset 3D `.glb` Offline & Laci Interaktif:** Lemari arsip 3 laci & meja kerja 3 laci bisa ditarik buka-tutup (`[E]`), plus 12 prop PSX rumah sakit terbengkalai & sistem *random loot spawn*.
-            - **Kontrol Android FPS & Optimasi Anti-Lag:** Virtual analog joystick + auto-sprint, *multi-touch camera look*, 3-lapis *occlusion culling*, *texture warmup*, kunci orientasi **Landscape**, & **Immersive Fullscreen**.
+            Build Android resmi dari branch **`main`**.
 
             ### Cara Install di Android
-            1. Unduh file **`The-Quintilum-${{ env.RELEASE_TAG }}-android-debug.apk`** di bawah (*Assets*).
+            1. Unduh file **`Quintilum-${{ env.RELEASE_TAG }}.apk`** di bawah (*Assets*).
             2. Buka file `.apk` di HP Android dan izinkan instalasi dari sumber tidak dikenal (*Unknown Sources*).
           files: |
-            The-Quintilum-${{ env.RELEASE_TAG }}-android-debug.apk
+            Quintilum-${{ env.RELEASE_TAG }}.apk

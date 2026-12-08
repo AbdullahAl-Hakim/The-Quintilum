@@ -20,38 +20,38 @@ export const BlueprintMap: React.FC<Props> = ({ hud, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-black/55 backdrop-blur-[2px] pointer-events-auto"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-black/55 backdrop-blur-[2px] safe-pad-all pointer-events-auto"
       onClick={onClose}
     >
       <div
-        className="relative max-w-[94vw] border border-[#5f6f6a]/50 bg-[#0d1517]/95 p-5 shadow-[0_0_70px_rgba(0,0,0,0.92)]"
+        className="relative max-w-[94vw] max-h-[94dvh] touch-scroll-y border border-[#5f6f6a]/50 bg-[#0d1517]/95 p-4 sm:p-5 [@media(max-height:520px)]:p-3 shadow-[0_0_70px_rgba(0,0,0,0.92)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle gridline header */}
-        <div className="mb-3 flex items-center justify-between gap-6 border-b border-[#4c605a]/40 pb-2">
-          <div>
-            <div className="font-mono-doc text-[10px] tracking-[0.26em] text-cyan-300/70 uppercase">
+        <div className="mb-2.5 [@media(max-height:520px)]:mb-1.5 flex items-center justify-between gap-4 border-b border-[#4c605a]/40 pb-2 [@media(max-height:520px)]:pb-1.5">
+          <div className="min-w-0">
+            <div className="font-mono-doc text-[9px] sm:text-[10px] tracking-[0.22em] text-cyan-300/70 uppercase truncate">
               {hud.floorSubtitle || ACTIVE_FLOOR.subtitle}
             </div>
-            <h2 className="font-display text-xl tracking-[0.14em] text-[#d9e0d8]">
+            <h2 className="font-display text-base sm:text-xl [@media(max-height:520px)]:text-base tracking-[0.14em] text-[#d9e0d8] truncate">
               DENAH — {hud.floorTitle || ACTIVE_FLOOR.title}
             </h2>
           </div>
           <button
             onClick={onClose}
-            className="font-mono-doc border border-zinc-600/60 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-300 hover:text-white transition"
+            className="shrink-0 font-mono-doc border border-zinc-600/60 px-3 py-1.5 text-[11px] text-zinc-300 hover:border-zinc-300 hover:text-white active:scale-95 transition cursor-pointer"
           >
-            [TAB] TUTUP
+            <span className="hidden [@media(pointer:fine)]:inline">[TAB] </span>TUTUP
           </button>
         </div>
 
         {/* SVG Architectural Blueprint */}
-        <div className="relative overflow-hidden border border-[#3a4b47]/70 bg-[#070d0f] p-2">
+        <div className="relative overflow-hidden border border-[#3a4b47]/70 bg-[#070d0f] p-1.5 sm:p-2 flex justify-center">
           <svg
             width={svgW}
             height={svgH}
             viewBox={`0 0 ${svgW} ${svgH}`}
-            className={`block max-h-[62vh] max-w-[82vw] h-auto w-auto ${
+            className={`block max-h-[60dvh] [@media(max-height:520px)]:max-h-[56dvh] max-w-[82vw] h-auto w-auto ${
               interference ? 'animate-tube-flicker' : ''
             }`}
           >
@@ -214,7 +214,7 @@ export const BlueprintMap: React.FC<Props> = ({ hud, onClose }) => {
         </div>
 
         {/* Legend */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 font-mono-doc text-[10px] text-zinc-400">
+        <div className="mt-2.5 [@media(max-height:520px)]:mt-1.5 flex flex-wrap items-center justify-between gap-2 font-mono-doc text-[9px] sm:text-[10px] text-zinc-400">
           <div className="flex flex-wrap items-center gap-3.5">
             <span className="flex items-center gap-1.5">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-400" />

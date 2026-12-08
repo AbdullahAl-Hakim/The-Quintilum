@@ -139,12 +139,12 @@ export const GameHUD: React.FC<Props> = ({
       )}
 
       {/* ==================== TOP BAR ==================== */}
-      <div className="fixed inset-x-0 top-0 flex items-start justify-between p-4 sm:p-5">
+      <div className="fixed inset-x-0 top-0 flex items-start justify-between gap-2 safe-pad-top sm:p-5">
         {/* Top-Left: Objective + Room Name */}
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2.5 border-l-2 border-emerald-400/80 bg-black/50 px-3 py-1.5 backdrop-blur-xs">
+        <div className="space-y-1 min-w-0 max-w-[44vw] sm:max-w-none">
+          <div className="inline-flex items-center gap-2 border-l-2 border-emerald-400/80 bg-black/55 px-2.5 py-1 sm:px-3 sm:py-1.5 backdrop-blur-xs">
             <Zap
-              className={`h-3.5 w-3.5 ${
+              className={`h-3.5 w-3.5 shrink-0 ${
                 hud.exitOpen
                   ? 'text-emerald-400'
                   : hud.powerActivated
@@ -152,57 +152,132 @@ export const GameHUD: React.FC<Props> = ({
                   : 'text-amber-400'
               }`}
             />
-            <div>
-              <div className="font-display text-sm sm:text-[15px] tracking-[0.12em] text-zinc-100 leading-tight">
+            <div className="min-w-0">
+              <div className="font-display text-xs sm:text-[15px] tracking-[0.1em] sm:tracking-[0.12em] text-zinc-100 leading-tight truncate">
                 {hud.objectiveText}
               </div>
-              <div className="font-mono-doc text-[10px] text-zinc-400 leading-tight mt-0.5">
+              <div className="font-mono-doc text-[9px] sm:text-[10px] text-zinc-400 leading-tight mt-0.5 truncate">
                 {hud.objectiveSubtext}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pl-1 font-mono-doc text-[10px] tracking-[0.18em] text-zinc-400/90 uppercase">
+          <div className="flex flex-wrap items-center gap-1.5 pl-1 font-mono-doc text-[9px] sm:text-[10px] tracking-[0.14em] sm:tracking-[0.18em] text-zinc-400/90 uppercase">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/70" />
-            <span className="border border-zinc-700/80 bg-black/50 px-1 text-[9px] text-zinc-200">
+            <span className="border border-zinc-700/80 bg-black/50 px-1 text-[8.5px] sm:text-[9px] text-zinc-200">
               {compassLabel}
             </span>
-            <span>{hud.currentRoomName}</span>
+            <span className="truncate max-w-[30vw] sm:max-w-none">{hud.currentRoomName}</span>
             {hud.isCrouching && (
-              <span className="border border-sky-400/40 bg-sky-950/60 px-1.5 py-0.2 text-[9px] text-sky-200">
+              <span className="border border-sky-400/40 bg-sky-950/60 px-1 py-0.2 text-[8.5px] text-sky-200">
                 JONGKOK
               </span>
             )}
             {hud.isHiding && (
-              <span className="inline-flex items-center gap-1 border border-emerald-400/40 bg-emerald-950/70 px-1.5 py-0.2 text-[9px] text-emerald-200">
-                <EyeOff className="h-2.5 w-2.5" /> TERSEMBUNYI
+              <span className="inline-flex items-center gap-1 border border-emerald-400/40 bg-emerald-950/70 px-1 py-0.2 text-[8.5px] text-emerald-200">
+                <EyeOff className="h-2.5 w-2.5" /> SEMBUNYI
               </span>
             )}
           </div>
         </div>
 
+        {/* Top-Center: Compact Android / Mobile Telemetry Bar (prevents overlap with bottom joystick & buttons!) */}
+        <div className="hidden [@media(pointer:coarse)]:flex items-center gap-1.5 border border-zinc-700/60 bg-black/60 px-2 py-1 backdrop-blur-xs shrink-0">
+          {/* HP */}
+          <div className={`flex items-center gap-1 font-mono-doc text-[10px] ${isInjured ? 'text-red-300' : 'text-emerald-300'}`}>
+            <HeartPulse className={`h-3.5 w-3.5 ${isInjured || hud.heartbeatRate > 0.55 ? 'animate-pulse text-red-400' : ''}`} />
+            <span>{hud.health}/{hud.maxHealth}</span>
+          </div>
+
+          <span className="h-3 w-[1px] bg-zinc-700/80" />
+
+          {/* Battery % */}
+          <div className="flex items-center gap-1 font-mono-doc text-[10px] text-amber-200">
+            {hud.flashlightOn ? (
+              <Flashlight className="h-3.5 w-3.5 text-amber-300" />
+            ) : (
+              <FlashlightOff className="h-3.5 w-3.5 text-zinc-500" />
+            )}
+            <span className={hud.battery < 20 ? 'text-red-400 animate-pulse' : 'text-zinc-200'}>
+              {Math.round(hud.battery)}%
+            </span>
+          </div>
+
+          <span className="h-3 w-[1px] bg-zinc-700/80" />
+
+          {/* 4 Fuse slots */}
+          <div className="flex items-center gap-0.5">
+            {Array.from({ length: hud.fusesTotal }).map((_, i) => {
+              const installed = i < hud.fusesInstalled;
+              const carried = !installed && i < hud.fusesInstalled + hud.fusesCarried;
+              return (
+                <span
+                  key={i}
+                  className={`h-2.5 w-1.5 rounded-[1px] ${
+                    installed
+                      ? 'bg-emerald-400'
+                      : carried
+                      ? 'bg-cyan-300 animate-pulse'
+                      : 'bg-zinc-800 border border-zinc-700'
+                  }`}
+                />
+              );
+            })}
+          </div>
+
+          {hud.hasDoctorKey && (
+            <>
+              <span className="h-3 w-[1px] bg-zinc-700/80" />
+              <KeyRound className="h-3.5 w-3.5 text-amber-300" />
+            </>
+          )}
+
+          <span className="h-3 w-[1px] bg-zinc-700/80" />
+
+          {/* Compact EMF 5-LED */}
+          <div className="flex items-center gap-0.5">
+            {[1, 2, 3, 4, 5].map((lv) => {
+              const lit = hud.emfLevel >= lv;
+              const col =
+                lv <= 2
+                  ? 'bg-emerald-400'
+                  : lv === 3
+                  ? 'bg-yellow-400'
+                  : lv === 4
+                  ? 'bg-orange-500'
+                  : 'bg-red-500 animate-ping';
+              return (
+                <span
+                  key={lv}
+                  className={`h-2 w-2 rounded-full ${lit ? col : 'bg-zinc-800'}`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
         {/* Top-Right: Compact Action Buttons */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
+        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
           <button
             onClick={onToggleBlueprint}
             title="Denah Evakuasi [TAB]"
-            className="flex items-center gap-1.5 border border-zinc-700/70 bg-black/55 px-2.5 py-1.5 font-mono-doc text-[11px] text-zinc-300 hover:border-zinc-400 hover:text-white transition cursor-pointer"
+            className="flex items-center gap-1.5 border border-zinc-700/70 bg-black/55 px-2.5 py-2 sm:py-1.5 font-mono-doc text-[11px] text-zinc-300 hover:border-zinc-400 hover:text-white active:scale-95 transition cursor-pointer"
           >
-            <MapIcon className="h-3.5 w-3.5 text-emerald-400/80" />
-            <span className="hidden sm:inline">DENAH</span>
-            <span className="text-[9px] text-zinc-500">[TAB]</span>
+            <MapIcon className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-emerald-400/80" />
+            <span className="hidden sm:inline [@media(pointer:coarse)]:hidden">DENAH</span>
+            <span className="hidden [@media(pointer:fine)]:inline text-[9px] text-zinc-500">[TAB]</span>
           </button>
           <button
             onClick={onToggleMute}
             title={hud.muted ? 'Aktifkan Suara' : 'Bisukan Suara'}
-            className="border border-zinc-700/70 bg-black/55 p-1.5 text-zinc-300 hover:border-zinc-400 hover:text-white transition cursor-pointer"
+            className="border border-zinc-700/70 bg-black/55 p-2 sm:p-1.5 text-zinc-300 hover:border-zinc-400 hover:text-white active:scale-95 transition cursor-pointer"
           >
             {hud.muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4" />}
           </button>
           <button
             onClick={onPause}
             title="Jeda [ESC]"
-            className="border border-zinc-700/70 bg-black/55 p-1.5 text-zinc-300 hover:border-zinc-400 hover:text-white transition cursor-pointer"
+            className="border border-zinc-700/70 bg-black/55 p-2 sm:p-1.5 text-zinc-300 hover:border-zinc-400 hover:text-white active:scale-95 transition cursor-pointer"
           >
             <Pause className="h-4 w-4" />
           </button>
@@ -252,11 +327,11 @@ export const GameHUD: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Contextual interact prompt */}
+          {/* Contextual interact prompt (Desktop center prompt; on Android handled by thumb button in MobileControls) */}
           {hud.prompt && (
             <button
               onClick={onInteract}
-              className={`pointer-events-auto mt-4 flex items-center gap-2.5 border px-3 py-1.5 backdrop-blur-xs shadow-lg cursor-pointer ${
+              className={`pointer-events-auto [@media(pointer:coarse)]:hidden mt-4 flex items-center gap-2.5 border px-3 py-1.5 backdrop-blur-xs shadow-lg cursor-pointer ${
                 hud.prompt.locked
                   ? 'border-red-500/50 bg-black/75 text-red-200'
                   : 'border-zinc-400/50 bg-black/75 text-zinc-100'
@@ -286,9 +361,9 @@ export const GameHUD: React.FC<Props> = ({
 
       {/* ==================== EVENT WHISPER TOAST ==================== */}
       {hud.toastText && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 max-w-[90vw]">
+        <div className="fixed bottom-24 [@media(pointer:coarse)]:bottom-14 left-1/2 -translate-x-1/2 max-w-[56vw] sm:max-w-[90vw]">
           <div
-            className={`border px-4 py-1.5 text-center font-mono-doc text-[11.5px] tracking-wide shadow-xl backdrop-blur-xs ${toastColor}`}
+            className={`border px-3 sm:px-4 py-1 sm:py-1.5 text-center font-mono-doc text-[10.5px] sm:text-[11.5px] tracking-wide shadow-xl backdrop-blur-xs ${toastColor}`}
           >
             {hud.toastText}
           </div>
@@ -296,9 +371,9 @@ export const GameHUD: React.FC<Props> = ({
       )}
 
       {/* ==================== BREATH / STAMINA CENTER METER ==================== */}
-      <div className="fixed bottom-14 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5">
+      <div className="fixed bottom-14 [@media(pointer:coarse)]:bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5">
         {hud.isHiding ? (
-          <div className="w-52 border border-zinc-700/70 bg-black/75 px-3 py-2">
+          <div className="w-44 sm:w-52 border border-zinc-700/70 bg-black/75 px-3 py-1.5 sm:py-2">
             <div className="flex items-center justify-between font-mono-doc text-[10px]">
               <span className="flex items-center gap-1.5 text-zinc-200">
                 <Wind className="h-3 w-3 text-sky-300" />
@@ -306,7 +381,7 @@ export const GameHUD: React.FC<Props> = ({
                   ? 'TERENGAH!'
                   : hud.holdingBreath
                   ? 'MENAHAN NAPAS'
-                  : 'TAHAN [SPASI]'}
+                  : 'TAHAN NAPAS'}
               </span>
               <span className={hud.breath < 30 ? 'text-red-400' : 'text-zinc-400'}>
                 {Math.round(hud.breath)}%
@@ -327,7 +402,7 @@ export const GameHUD: React.FC<Props> = ({
           </div>
         ) : (
           hud.stamina < 98 && (
-            <div className="w-40">
+            <div className="w-32 sm:w-40">
               <div className="h-1 w-full overflow-hidden bg-black/65">
                 <div
                   className={`h-full transition-all duration-75 ${
@@ -340,19 +415,19 @@ export const GameHUD: React.FC<Props> = ({
           )
         )}
 
-        {/* Unobtrusive fallback mouse-look prompt only when Pointer Lock isn't engaged */}
+        {/* Unobtrusive fallback mouse-look prompt only on Desktop when Pointer Lock isn't engaged */}
         {!hud.pointerLocked && !hud.showBlueprint && (
           <button
             onClick={onRequestLock}
-            className="pointer-events-auto font-mono-doc border border-zinc-600/50 bg-black/60 px-2.5 py-0.5 text-[10px] text-zinc-300 hover:border-zinc-300 hover:text-white transition cursor-pointer"
+            className="pointer-events-auto [@media(pointer:coarse)]:hidden font-mono-doc border border-zinc-600/50 bg-black/60 px-2.5 py-0.5 text-[10px] text-zinc-300 hover:border-zinc-300 hover:text-white transition cursor-pointer"
           >
             Klik layar untuk kunci kamera • atau seret mouse / tombol ← →
           </button>
         )}
       </div>
 
-      {/* ==================== BOTTOM STATUS STRIP ==================== */}
-      <div className="fixed inset-x-0 bottom-0 flex items-end justify-between p-4 sm:p-5 gap-3">
+      {/* ==================== BOTTOM STATUS STRIP (Desktop only; Android uses Top-Center telemetry) ==================== */}
+      <div className="fixed inset-x-0 bottom-0 flex [@media(pointer:coarse)]:hidden items-end justify-between p-4 sm:p-5 gap-3">
         {/* Bottom-Left: Survival Telemetry */}
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 sm:gap-2.5">
           {/* Health pulse */}
