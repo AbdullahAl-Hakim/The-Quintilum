@@ -545,17 +545,17 @@ export class HorrorGameEngine {
       }
     });
 
-    // Auto-optimize default preset to 'low' on touchscreens/mobile Android for smooth 60FPS!
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-      this.setGraphicsQuality('low');
-    }
-
     // Instantiate Entity 09
     this.entity = new HorrorEntity(this.textures.fabricDirtyMap);
     this.scene.add(this.entity.root);
 
     this.initDiscoveredGrid();
     this.bindEvents();
+
+    // Auto-optimize default preset to 'low' on touchscreens/mobile Android for smooth 60FPS!
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+      this.setGraphicsQuality('low');
+    }
 
     // Start loop
     this.lastFrameTime = performance.now();
@@ -5290,8 +5290,8 @@ export class HorrorGameEngine {
 
       entityDistance: this.cachedEntityDist,
       emfLevel: this.cachedEmf,
-      detectionMeter: this.entity.detectionMeter,
-      entityState: this.entity.state,
+      detectionMeter: this.entity?.detectionMeter ?? 0,
+      entityState: this.entity?.state ?? 'patrol',
       staticIntensity: this.cachedStatic,
       heartbeatRate: this.cachedHeartbeat,
 
