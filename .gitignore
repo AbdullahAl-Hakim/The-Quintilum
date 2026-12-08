@@ -9,9 +9,12 @@ dist/
 3d-web-horror-game/
 3d-web-horror-game(1)/
 
-# Android Gradle build artifacts
+# Android Gradle build artifacts & signing keys
 android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
 android/app/src/main/assets/public/
+android/*.jks
+android/*.keystore
+android/keystore.properties

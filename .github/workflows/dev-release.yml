@@ -39,7 +39,32 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Build Android Debug APK
+      - name: Prepare release metadata & signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          TAG_NAME="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG_NAME="${{ github.event.inputs.tag }}"
+          fi
+          VERSION_NAME="${TAG_NAME#v}"
+          VERSION_CODE=$((10 + ${{ github.run_number }}))
+          echo "RELEASE_TAG=${TAG_NAME}" >> $GITHUB_ENV
+          echo "ANDROID_VERSION_NAME=${VERSION_NAME}" >> $GITHUB_ENV
+          echo "ANDROID_VERSION_CODE=${VERSION_CODE}" >> $GITHUB_ENV
+
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 belum diset di GitHub Repo Settings -> Secrets -> Actions!"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/android/quintilum.jks"
+          echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/quintilum.jks" >> $GITHUB_ENV
+
+      - name: Build Signed Android APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
@@ -47,12 +72,7 @@ jobs:
 
       - name: Prepare APK artifact
         run: |
-          TAG_NAME="${{ github.ref_name }}"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG_NAME="${{ github.event.inputs.tag }}"
-          fi
-          echo "RELEASE_TAG=${TAG_NAME}" >> $GITHUB_ENV
-          cp android/app/build/outputs/apk/debug/app-debug.apk "Quintilum-${TAG_NAME}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "Quintilum-${RELEASE_TAG}.apk"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
