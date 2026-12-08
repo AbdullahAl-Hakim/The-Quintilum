@@ -143,6 +143,13 @@ export interface HudSnapshot {
   devDisableEnemy: boolean;
   devFullbright: boolean;
   devUnlimitedStamina: boolean;
+  // P2P Co-op status
+  netRole: 'offline' | 'host' | 'client';
+  netStatus: 'idle' | 'connecting' | 'waiting' | 'connected' | 'error';
+  netRoomCode: string;
+  netPeerCount: number;
+  netError: string | null;
+  remotePlayersInfo: { name: string; floorId: FloorId; alive: boolean }[];
   pointerLocked: boolean;
   muted: boolean;
   showBlueprint: boolean;

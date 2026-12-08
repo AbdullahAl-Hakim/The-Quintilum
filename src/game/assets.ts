@@ -17,7 +17,8 @@ export type GlbAssetKey =
   | 'overbed_table'
   | 'ward_locker'
   | 'privacy_screen'
-  | 'debris_pile';
+  | 'debris_pile'
+  | 'player_avatar';
 
 export interface GlbAssetSpec {
   key: GlbAssetKey;
@@ -193,6 +194,14 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     scale: 1.0,
     defaultColliderRadius: 0.45,
     autoGround: true,
+  },
+  player_avatar: {
+    key: 'player_avatar',
+    url: './models/player_avatar.glb',
+    label: 'Karakter Pemain',
+    scale: 1.0,
+    defaultColliderRadius: 0.36,
+    castShadow: false,
   },
 };
 

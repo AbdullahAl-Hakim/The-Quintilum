@@ -83,6 +83,11 @@ export function App() {
           devDisableEnemy={hud.devDisableEnemy}
           devFullbright={hud.devFullbright}
           devUnlimitedStamina={hud.devUnlimitedStamina}
+          netRole={hud.netRole}
+          netStatus={hud.netStatus}
+          netRoomCode={hud.netRoomCode}
+          netPeerCount={hud.netPeerCount}
+          netError={hud.netError}
           muted={hud.muted}
           onSelectDifficulty={handleSelectDifficulty}
           onSelectGraphics={handleSelectGraphics}
@@ -90,6 +95,9 @@ export function App() {
           onToggleDevEnemy={() => engineRef.current?.toggleDevDisableEnemy()}
           onToggleDevFullbright={() => engineRef.current?.toggleDevFullbright()}
           onToggleDevUnlimitedStamina={() => engineRef.current?.toggleDevUnlimitedStamina()}
+          onHostRoom={() => engineRef.current?.hostCoopRoom()}
+          onJoinRoom={(code) => engineRef.current?.joinCoopRoom(code)}
+          onLeaveRoom={() => engineRef.current?.leaveCoopRoom()}
           onStart={handleStart}
           onToggleMute={() => engineRef.current?.toggleMute()}
         />

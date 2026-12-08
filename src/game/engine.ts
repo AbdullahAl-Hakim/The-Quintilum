@@ -38,6 +38,7 @@ import {
   worldToGrid,
 } from './map';
 import { createTextureBundle, TextureBundle } from './textures';
+import { NetMessage, NetSnapshot, P2PNetworkManager, RemotePlayerState } from './network';
 import {
   DIFFICULTY_CONFIGS,
   Difficulty,
@@ -193,6 +194,32 @@ interface GlassShard {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
   life: number;
+}
+
+interface RemoteAvatar {
+  peerId: string;
+  state: RemotePlayerState;
+  group: THREE.Group;
+  body: THREE.Group;
+  hasModel: boolean;
+  light: THREE.SpotLight;
+  label: THREE.Sprite;
+  lastUpdate: number;
+  walkPhase: number;
+  initialized: boolean;
+}
+
+interface EntityTarget {
+  peerId: string | null;
+  x: number;
+  z: number;
+  hiding: boolean;
+  lockerId: string | null;
+  lockerFront: { x: number; z: number } | null;
+  holdingBreath: boolean;
+  flashlightOn: boolean;
+  crouching: boolean;
+  breathExhausted: boolean;
 }
 
 export class HorrorGameEngine {
@@ -390,9 +417,36 @@ export class HorrorGameEngine {
   private cachedStatic = 0;
   private cachedHeartbeat = 0;
 
+  // P2P Co-op
+  private net: P2PNetworkManager;
+  private netSnap: NetSnapshot = { role: 'offline', status: 'idle', roomCode: '', peerCount: 0, errorText: null };
+  private remoteAvatars = new Map<string, RemoteAvatar>();
+  private netSendAccum = 0;
+  private netEntityAccum = 0;
+  private netEntityFloor: FloorId | null = null;
+  private netEntityLastAt = -99;
+  private netEntityVisible = true;
+  private entityTargetPeer: string | null = null;
+  private netFloorItems: Partial<Record<FloorId, NonNullable<HorrorGameEngine['floorItemCache'][FloorId]>>> = {};
+  private netCollected = new Map<FloorId, Set<string>>();
+  private netDoorOverrides = new Map<FloorId, Map<string, { isOpen: boolean; unlocked: boolean; targetAngle: number }>>();
+  private netContainerOverrides = new Map<FloorId, Map<string, boolean>>();
+  private netFuseProgress = new Map<FloorId, { fusesInstalled: number; powerActivated: boolean }>();
+
   constructor(container: HTMLElement, onHudUpdate: (snap: HudSnapshot) => void) {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
+    this.net = new P2PNetworkManager(
+      (snap) => {
+        this.netSnap = snap;
+        if (!this.disposed) this.emitHud();
+      },
+      (msg, from) => this.handleNetMessage(msg, from),
+      (peerId) => {
+        this.removeRemoteAvatar(peerId);
+        if (this.phase === 'playing') this.showToast('Rekan co-op terputus.', 'warn', 3.0);
+      }
+    );
 
     // Renderer (optimized for smooth 60FPS across laptops & iGPUs)
     this.renderer = new THREE.WebGLRenderer({
@@ -2459,7 +2513,12 @@ export class HorrorGameEngine {
 
   private spawnRunPickups(collectedIds?: Set<string>, readNoteIds?: Set<string>): void {
     this.clearDynamicRunObjects();
-    let cached = this.floorItemCache[this.currentFloorId];
+    const netCol = this.netCollected.get(this.currentFloorId);
+    if (netCol && netCol.size > 0) {
+      collectedIds = new Set([...(collectedIds ?? []), ...netCol]);
+    }
+    let cached = this.floorItemCache[this.currentFloorId] ?? this.netFloorItems[this.currentFloorId];
+    if (cached) this.floorItemCache[this.currentFloorId] = cached;
     if (!cached) {
       const raw = generateRunItems(this.difficulty);
       const assignedItems: (SpawnedItemDef & {
@@ -2543,6 +2602,7 @@ export class HorrorGameEngine {
 
       cached = { items: assignedItems, keyRoomName: resolvedKeyRoomName, totalNotes: raw.totalNotes };
       this.floorItemCache[this.currentFloorId] = cached;
+      this.netSendFloorItems(this.currentFloorId);
     }
     const { items, keyRoomName, totalNotes } = cached;
     this.keyRoomHint = keyRoomName;
@@ -2753,6 +2813,7 @@ export class HorrorGameEngine {
         containerId: item.containerId ?? null,
       });
     });
+    this.applyNetFloorOverrides();
   }
 
   // ==================== PUBLIC CONTROLS ====================
@@ -3082,8 +3143,24 @@ export class HorrorGameEngine {
   }
 
   public startNewGame(diff?: Difficulty): void {
+    if (this.net.getRole() === 'client' && this.net.isConnected()) {
+      this.showToast('Menunggu Host memulai ulang sesi co-op...', 'neutral', 3.0);
+      this.emitHud();
+      return;
+    }
+    this.beginRun(diff);
+  }
+
+  private beginRun(diff?: Difficulty): void {
     if (diff) this.difficulty = diff;
+    this.resetNetRunState();
+    this.removeAllRemoteAvatarsVisual();
     this.audio.init();
+
+    // Co-op: host tells every client to start the same run (sent BEFORE items so clients don't wipe them)
+    if (this.net.getRole() === 'host' && this.net.isConnected()) {
+      this.net.send({ type: 'start_game', difficulty: this.difficulty, startFloorId: this.startFloorId });
+    }
 
     // Reset all persistent multi-floor states and load the selected starting floor
     this.floorStates = {};
@@ -3606,6 +3683,10 @@ export class HorrorGameEngine {
   private emitSound(ev: SoundEvent): void {
     const cfg = DIFFICULTY_CONFIGS[this.difficulty];
     this.entity.hearSound(ev, cfg, this.fusesInstalled, this.doorQuery);
+    // Co-op client: forward noise to host, whose Entitas 09 AI is authoritative
+    if (this.net.getRole() === 'client' && this.net.isConnected()) {
+      this.net.send({ type: 'sound_alert', floorId: this.currentFloorId, ...ev });
+    }
   }
 
   private showToast(
@@ -3685,6 +3766,7 @@ export class HorrorGameEngine {
         this.audio.playKeyUnlock();
         this.showToast(`Kunci magnetik ${ACTIVE_FLOOR.lockedRoomLabel} terbuka!`, 'success', 3.4);
         this.emitSound({ x: door.wx, z: door.wz, radius: 13, priority: 6, kind: 'door' });
+        this.netSendDoor(door);
       } else {
         this.audio.playDoorLockedRattle();
         this.showToast(`Terkunci! Butuh ${ACTIVE_FLOOR.keyLabel}.`, 'warn', 3.4);
@@ -3702,6 +3784,8 @@ export class HorrorGameEngine {
     } else {
       door.targetAngle = 0;
     }
+    // Client-side entity never opens doors locally (host is authoritative), so always safe to sync
+    this.netSendDoor(door);
 
     const dist = Math.hypot(door.wx - this.px, door.wz - this.pz);
     const pan = this.computeStereoPan(door.wx, door.wz);
@@ -3723,6 +3807,15 @@ export class HorrorGameEngine {
 
   private interactContainer(c: ContainerInstance): void {
     c.isOpen = !c.isOpen;
+    {
+      let m = this.netContainerOverrides.get(this.currentFloorId);
+      if (!m) {
+        m = new Map();
+        this.netContainerOverrides.set(this.currentFloorId, m);
+      }
+      m.set(c.id, c.isOpen);
+    }
+    this.net.send({ type: 'container_toggle', floorId: this.currentFloorId, containerId: c.id, isOpen: c.isOpen });
     this.audio.playDoorCreak(c.isOpen, 0, 0);
     this.emitSound({
       x: c.wx,
@@ -3762,6 +3855,7 @@ export class HorrorGameEngine {
         this.fusesCarried--;
       }
       this.audio.playFuseInstall();
+      this.netSendFuseSync();
       this.screenShake = Math.max(this.screenShake, 0.25);
 
       // Loud electrical spark attracts Entitas 09!
@@ -3793,6 +3887,7 @@ export class HorrorGameEngine {
       this.exitUnlockProgress = 0;
       if (this.conduitMat) this.conduitMat.color.setHex(0x3cf0a5);
       this.audio.playPowerSwitch();
+      this.netSendFuseSync();
       this.screenShake = 0.45;
       this.showToast(
         'SIRENE DARURAT AKTIF! BERTAHAN SAMPAI GERBANG TERBUKA!',
@@ -3839,6 +3934,14 @@ export class HorrorGameEngine {
 
     p.collected = true;
     p.group.visible = false;
+    this.netMarkCollected(this.currentFloorId, p.id);
+    this.net.send({
+      type: 'item_pickup',
+      floorId: this.currentFloorId,
+      itemId: p.id,
+      kind: p.kind,
+      byName: this.net.localName,
+    });
 
     if (p.kind === 'fuse') {
       this.fusesCarried++;
@@ -4054,6 +4157,7 @@ export class HorrorGameEngine {
       });
     }
 
+    this.updateNetwork(dt);
     this.renderer.render(this.scene, this.camera);
 
     // Throttled HUD update (~12Hz during active play for silky UI with minimal React re-renders)
@@ -4570,22 +4674,43 @@ export class HorrorGameEngine {
     this.updateBottlesAndShards(dt);
 
     // 6. UPDATE ENTITY 09 AI (skipped when DEV Disable Enemy is active!)
-    if (!this.devDisableEnemy) {
+    const netClient = this.net.getRole() === 'client' && this.net.isConnected();
+    if (netClient) {
+      // Co-op client: Entitas 09 pose is streamed from host
+      const fresh = this.globalTime - this.netEntityLastAt < 2.0;
+      if (fresh && this.netEntityVisible && this.netEntityFloor === this.currentFloorId) {
+        this.entity.root.visible = true;
+        this.entity.updateFromNetwork(dt, this.runElapsed, (ex, ez, isChase) => {
+          const d = Math.hypot(ex - this.px, ez - this.pz);
+          const pan = this.computeStereoPan(ex, ez);
+          const los = hasLineOfSight(this.px, this.pz, ex, ez, this.doorQuery);
+          this.audio.playEntityFootstep(d, pan, los.wallHits, isChase);
+          if (d < 7.5 && isChase) {
+            this.screenShake = Math.max(this.screenShake, (1 - d / 7.5) * 0.14);
+          }
+        });
+      } else {
+        this.entity.root.visible = false;
+        this.entity.x = -999;
+        this.entity.z = -999;
+        this.entity.state = 'patrol';
+      }
+      this.entity.detectionMeter = 0;
+    } else if (!this.devDisableEnemy) {
+      const tgt = this.pickEntityTarget();
       this.entity.root.visible = true;
       this.entity.update({
       dt,
       elapsed: this.runElapsed,
-      playerX: this.px,
-      playerZ: this.pz,
-      playerHiding: this.isHiding,
-      playerLockerId: this.currentLocker?.def.id ?? null,
-      playerLockerFrontPos: this.currentLocker
-        ? { x: this.currentLocker.frontPos.x, z: this.currentLocker.frontPos.z }
-        : null,
-      playerHoldingBreath: this.holdingBreath,
-      playerFlashlightOn: this.flashlightOn,
-      playerCrouching: this.isCrouching || this.keys.has('ControlLeft'),
-      playerBreathExhausted: this.breathExhausted,
+      playerX: tgt.x,
+      playerZ: tgt.z,
+      playerHiding: tgt.hiding,
+      playerLockerId: tgt.lockerId,
+      playerLockerFrontPos: tgt.lockerFront,
+      playerHoldingBreath: tgt.holdingBreath,
+      playerFlashlightOn: tgt.flashlightOn,
+      playerCrouching: tgt.crouching,
+      playerBreathExhausted: tgt.breathExhausted,
       fusesInstalled: this.fusesInstalled,
       powerActivated: this.powerActivated,
       config: cfg,
@@ -4610,7 +4735,15 @@ export class HorrorGameEngine {
         this.audio.playChaseSting();
         this.screenShake = Math.max(this.screenShake, 0.35);
       },
-      onAttackPlayer: (fromLocker) => this.handleEntityAttack(fromLocker),
+      onAttackPlayer: (fromLocker) => {
+        if (tgt.peerId) {
+          // Host's monster caught the co-op partner: tell their device, then recoil
+          this.net.sendTo(tgt.peerId, { type: 'entity_attack', targetPeerId: tgt.peerId, fromLocker });
+          this.entity.triggerRecoil(3.9);
+        } else {
+          this.handleEntityAttack(fromLocker);
+        }
+      },
       onToast: (msg, tone) => this.showToast(msg, tone, 3.0),
       });
     } else {
@@ -5223,6 +5356,16 @@ export class HorrorGameEngine {
       devDisableEnemy: this.devDisableEnemy,
       devFullbright: this.devFullbright,
       devUnlimitedStamina: this.devUnlimitedStamina,
+      netRole: this.netSnap.role,
+      netStatus: this.netSnap.status,
+      netRoomCode: this.netSnap.roomCode,
+      netPeerCount: this.netSnap.peerCount,
+      netError: this.netSnap.errorText,
+      remotePlayersInfo: Array.from(this.remoteAvatars.values()).map((a) => ({
+        name: a.state.name,
+        floorId: a.state.floorId,
+        alive: a.state.alive,
+      })),
       pointerLocked: this.pointerLocked,
       muted: this.audio.isMuted(),
       showBlueprint: this.showBlueprint,
@@ -5292,8 +5435,520 @@ export class HorrorGameEngine {
     this.onHudUpdate(snap);
   }
 
+  // ==================== P2P CO-OP ====================
+
+  public hostCoopRoom(): void {
+    this.audio.init();
+    this.net.hostRoom();
+  }
+
+  public joinCoopRoom(code: string): void {
+    this.audio.init();
+    this.net.joinRoom(code);
+  }
+
+  public leaveCoopRoom(): void {
+    this.net.disconnect();
+    for (const id of Array.from(this.remoteAvatars.keys())) this.removeRemoteAvatar(id);
+    this.emitHud();
+  }
+
+  private resetNetRunState(): void {
+    this.netFloorItems = {};
+    this.netCollected.clear();
+    this.netDoorOverrides.clear();
+    this.netContainerOverrides.clear();
+    this.netFuseProgress.clear();
+    this.netEntityFloor = null;
+    this.netEntityLastAt = -99;
+    this.entityTargetPeer = null;
+  }
+
+  private netMarkCollected(floorId: FloorId, itemId: string): void {
+    let set = this.netCollected.get(floorId);
+    if (!set) {
+      set = new Set();
+      this.netCollected.set(floorId, set);
+    }
+    set.add(itemId);
+  }
+
+  private netSendFloorItems(floorId: FloorId): void {
+    const data = this.floorItemCache[floorId];
+    if (!data) return;
+    // First generator wins; client always adopts host data on receipt
+    if (!this.netFloorItems[floorId]) this.netFloorItems[floorId] = data;
+    if (this.net.isConnected()) {
+      this.net.send({ type: 'floor_items', floorId, data: this.netFloorItems[floorId] as never });
+    }
+  }
+
+  private netSendDoor(door: DoorInstance): void {
+    let m = this.netDoorOverrides.get(this.currentFloorId);
+    if (!m) {
+      m = new Map();
+      this.netDoorOverrides.set(this.currentFloorId, m);
+    }
+    m.set(door.id, { isOpen: door.isOpen, unlocked: door.unlocked, targetAngle: door.targetAngle });
+    this.net.send({
+      type: 'door_toggle',
+      floorId: this.currentFloorId,
+      doorId: door.id,
+      isOpen: door.isOpen,
+      unlocked: door.unlocked,
+      targetAngle: door.targetAngle,
+    });
+  }
+
+  private netSendFuseSync(): void {
+    const prev = this.netFuseProgress.get(this.currentFloorId);
+    this.netFuseProgress.set(this.currentFloorId, {
+      fusesInstalled: Math.max(prev?.fusesInstalled ?? 0, this.fusesInstalled),
+      powerActivated: (prev?.powerActivated ?? false) || this.powerActivated,
+    });
+    this.net.send({
+      type: 'fuse_sync',
+      floorId: this.currentFloorId,
+      fusesInstalled: this.fusesInstalled,
+      powerActivated: this.powerActivated,
+      exitOpen: this.exitOpen,
+    });
+  }
+
+  /** Send full run state to a peer that joined while the host is already playing. */
+  private netSendFullSync(peerId: string): void {
+    this.net.sendTo(peerId, { type: 'start_game', difficulty: this.difficulty, startFloorId: this.currentFloorId });
+    (Object.keys(this.netFloorItems) as FloorId[]).forEach((fid) => {
+      this.net.sendTo(peerId, { type: 'floor_items', floorId: fid, data: this.netFloorItems[fid] as never });
+    });
+    this.netCollected.forEach((set, fid) => {
+      set.forEach((itemId) =>
+        this.net.sendTo(peerId, { type: 'item_pickup', floorId: fid, itemId, kind: 'sync', byName: '' })
+      );
+    });
+    this.netDoorOverrides.forEach((m, fid) => {
+      m.forEach((st, doorId) => this.net.sendTo(peerId, { type: 'door_toggle', floorId: fid, doorId, ...st }));
+    });
+    this.netContainerOverrides.forEach((m, fid) => {
+      m.forEach((isOpen, containerId) =>
+        this.net.sendTo(peerId, { type: 'container_toggle', floorId: fid, containerId, isOpen })
+      );
+    });
+    this.netFuseProgress.forEach((fp, fid) => {
+      this.net.sendTo(peerId, { type: 'fuse_sync', floorId: fid, ...fp, exitOpen: false });
+    });
+  }
+
+  private applyDoorState(
+    door: DoorInstance,
+    st: { isOpen: boolean; unlocked: boolean; targetAngle: number },
+    instant: boolean
+  ): void {
+    if (st.unlocked && !door.unlocked) {
+      door.unlocked = true;
+      door.locked = false;
+      const led = door.pivot.parent?.getObjectByName('lock_led') as THREE.Mesh | undefined;
+      if (led) (led.material as THREE.MeshBasicMaterial).color.setHex(0x2fd68a);
+    }
+    const changed = door.isOpen !== st.isOpen;
+    door.isOpen = st.isOpen;
+    door.targetAngle = st.isOpen ? st.targetAngle : 0;
+    if (instant) {
+      door.angle = door.targetAngle;
+      door.pivot.rotation.y = door.angle;
+    } else if (changed) {
+      const dist = Math.hypot(door.wx - this.px, door.wz - this.pz);
+      this.audio.playDoorCreak(door.isOpen, dist, this.computeStereoPan(door.wx, door.wz));
+    }
+    if (door.isOpen) this.updatePropVisibilityCulling();
+  }
+
+  private applyFuseVisuals(): void {
+    this.fuseSlotMeshes.forEach((m, i) => {
+      m.visible = i < this.fusesInstalled;
+    });
+    this.fuseLedMats.forEach((mat, i) => {
+      mat.color.setHex(i < this.fusesInstalled ? 0x36f5b0 : 0xcc2b22);
+    });
+    if (this.conduitMat) {
+      this.conduitMat.color.setHex(
+        this.powerActivated ? 0x3cf0a5 : this.fusesInstalled >= this.fusesTotal ? 0xe8a832 : 0x5c201a
+      );
+    }
+    if (this.fuseBoxLight) {
+      this.fuseBoxLight.color.setHex(this.fusesInstalled >= this.fusesTotal ? 0x52ebb3 : 0xff9b3d);
+    }
+  }
+
+  /** Re-apply all co-op world changes known for the active floor (after spawn / floor swap / rebuild). */
+  private applyNetFloorOverrides(): void {
+    const fid = this.currentFloorId;
+    const doors = this.netDoorOverrides.get(fid);
+    if (doors) {
+      for (const d of this.doors) {
+        const st = doors.get(d.id);
+        if (st) this.applyDoorState(d, st, true);
+      }
+    }
+    const cnts = this.netContainerOverrides.get(fid);
+    if (cnts) {
+      for (const c of this.containers) {
+        const open = cnts.get(c.id);
+        if (open === undefined) continue;
+        c.isOpen = open;
+        c.openProgress = open ? 1 : 0;
+        c.drawerObj.position.z = c.baseZ + c.slideDist * c.openProgress;
+        c.drawerObj.updateMatrixWorld(false);
+      }
+    }
+    const fp = this.netFuseProgress.get(fid);
+    if (fp) {
+      this.fusesInstalled = Math.max(this.fusesInstalled, fp.fusesInstalled);
+      this.powerActivated = this.powerActivated || fp.powerActivated;
+      this.applyFuseVisuals();
+    }
+  }
+
+  private handleNetMessage(msg: NetMessage, from: string): void {
+    const role = this.net.getRole();
+    switch (msg.type) {
+      case 'hello': {
+        if (role === 'host' && this.phase !== 'title') this.netSendFullSync(from);
+        break;
+      }
+      case 'start_game': {
+        if (role !== 'client') break;
+        this.difficulty = msg.difficulty;
+        this.startFloorId = msg.startFloorId;
+        this.beginRun(msg.difficulty);
+        this.showToast('Sesi co-op dimulai oleh Host!', 'success', 3.5);
+        break;
+      }
+      case 'floor_items': {
+        const known = this.netFloorItems[msg.floorId];
+        if (known && role === 'host') break; // host keeps its own generated loot
+        const data = msg.data as unknown as NonNullable<HorrorGameEngine['floorItemCache'][FloorId]>;
+        this.netFloorItems[msg.floorId] = data;
+        this.floorItemCache[msg.floorId] = data;
+        if (msg.floorId === this.currentFloorId && this.phase !== 'title') {
+          const collected = new Set(this.pickups.filter((p) => p.collected).map((p) => p.id));
+          this.spawnRunPickups(collected, new Set(this.readNoteIds));
+        }
+        break;
+      }
+      case 'player_state': {
+        this.upsertRemoteAvatar(from, msg.state);
+        break;
+      }
+      case 'entity_state': {
+        if (role !== 'client') break;
+        this.netEntityFloor = msg.floorId;
+        this.netEntityVisible = msg.visible;
+        this.netEntityLastAt = this.globalTime;
+        this.entity.setNetworkTarget(msg.x, msg.z, msg.yaw, msg.aiState);
+        break;
+      }
+      case 'entity_attack': {
+        if (this.phase === 'playing') this.handleEntityAttack(msg.fromLocker);
+        break;
+      }
+      case 'door_toggle': {
+        let m = this.netDoorOverrides.get(msg.floorId);
+        if (!m) {
+          m = new Map();
+          this.netDoorOverrides.set(msg.floorId, m);
+        }
+        const st = { isOpen: msg.isOpen, unlocked: msg.unlocked, targetAngle: msg.targetAngle };
+        m.set(msg.doorId, st);
+        if (msg.floorId === this.currentFloorId) {
+          const d = this.doors.find((x) => x.id === msg.doorId);
+          if (d) this.applyDoorState(d, st, false);
+        }
+        break;
+      }
+      case 'container_toggle': {
+        let m = this.netContainerOverrides.get(msg.floorId);
+        if (!m) {
+          m = new Map();
+          this.netContainerOverrides.set(msg.floorId, m);
+        }
+        m.set(msg.containerId, msg.isOpen);
+        if (msg.floorId === this.currentFloorId) {
+          const c = this.containers.find((x) => x.id === msg.containerId);
+          if (c && c.isOpen !== msg.isOpen) {
+            c.isOpen = msg.isOpen;
+            this.audio.playDoorCreak(c.isOpen, Math.hypot(c.wx - this.px, c.wz - this.pz), this.computeStereoPan(c.wx, c.wz));
+          }
+        }
+        break;
+      }
+      case 'item_pickup': {
+        this.netMarkCollected(msg.floorId, msg.itemId);
+        if (msg.floorId === this.currentFloorId) {
+          const p = this.pickups.find((x) => x.id === msg.itemId);
+          if (p && !p.collected && p.kind !== 'note') {
+            p.collected = true;
+            p.group.visible = false;
+            if (msg.byName) {
+              const label =
+                p.kind === 'fuse' ? 'sekering' : p.kind === 'doctor_key' ? ACTIVE_FLOOR.keyLabel : p.kind === 'battery' ? 'baterai' : p.kind === 'bottle' ? 'botol' : 'P3K';
+              this.showToast(`${msg.byName} mengambil ${label}.`, 'neutral', 2.4);
+            }
+          }
+        }
+        break;
+      }
+      case 'fuse_sync': {
+        const prev = this.netFuseProgress.get(msg.floorId);
+        this.netFuseProgress.set(msg.floorId, {
+          fusesInstalled: Math.max(prev?.fusesInstalled ?? 0, msg.fusesInstalled),
+          powerActivated: (prev?.powerActivated ?? false) || msg.powerActivated,
+        });
+        if (msg.floorId === this.currentFloorId && this.phase !== 'title') {
+          const wasPowered = this.powerActivated;
+          const prevFuses = this.fusesInstalled;
+          this.fusesInstalled = Math.max(this.fusesInstalled, msg.fusesInstalled);
+          if (msg.powerActivated && !wasPowered) {
+            this.powerActivated = true;
+            this.exitUnlockProgress = 0;
+            this.audio.playPowerSwitch();
+            this.showToast('Rekan menarik tuas daya! BERTAHAN SAMPAI GERBANG TERBUKA!', 'danger', 5.0);
+          } else if (this.fusesInstalled > prevFuses) {
+            this.audio.playFuseInstall();
+            this.showToast(`Rekan memasang sekering (${this.fusesInstalled}/${this.fusesTotal}).`, 'success', 3.0);
+          }
+          this.applyFuseVisuals();
+        }
+        break;
+      }
+      case 'sound_alert': {
+        if (role === 'host' && msg.floorId === this.currentFloorId && this.phase === 'playing') {
+          const cfg = DIFFICULTY_CONFIGS[this.difficulty];
+          this.entity.hearSound(
+            { x: msg.x, z: msg.z, radius: msg.radius, priority: msg.priority, kind: msg.kind },
+            cfg,
+            this.fusesInstalled,
+            this.doorQuery
+          );
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    this.emitHud();
+  }
+
+  /** Host: Entitas 09 hunts whichever co-op player on this floor is closest. */
+  private pickEntityTarget(): EntityTarget {
+    const local: EntityTarget = {
+      peerId: null,
+      x: this.px,
+      z: this.pz,
+      hiding: this.isHiding,
+      lockerId: this.currentLocker?.def.id ?? null,
+      lockerFront: this.currentLocker ? { x: this.currentLocker.frontPos.x, z: this.currentLocker.frontPos.z } : null,
+      holdingBreath: this.holdingBreath,
+      flashlightOn: this.flashlightOn,
+      crouching: this.isCrouching || this.keys.has('ControlLeft'),
+      breathExhausted: this.breathExhausted,
+    };
+    if (this.net.getRole() !== 'host' || this.remoteAvatars.size === 0) {
+      this.entityTargetPeer = null;
+      return local;
+    }
+    const ex = this.entity.x;
+    const ez = this.entity.z;
+    let best = local;
+    let bestDist = Math.hypot(local.x - ex, local.z - ez);
+    let currentDist = this.entityTargetPeer === null ? bestDist : Infinity;
+    let currentTarget: EntityTarget | null = this.entityTargetPeer === null ? local : null;
+    this.remoteAvatars.forEach((a) => {
+      const st = a.state;
+      if (!st.alive || st.floorId !== this.currentFloorId || this.globalTime - a.lastUpdate > 2) return;
+      const t: EntityTarget = {
+        peerId: a.peerId,
+        x: st.x,
+        z: st.z,
+        hiding: st.hiding,
+        lockerId: st.lockerId,
+        lockerFront: st.lockerId ? { x: st.lockerFrontX, z: st.lockerFrontZ } : null,
+        holdingBreath: false,
+        flashlightOn: st.flashlightOn,
+        crouching: st.crouching,
+        breathExhausted: false,
+      };
+      const d = Math.hypot(st.x - ex, st.z - ez);
+      if (a.peerId === this.entityTargetPeer) {
+        currentDist = d;
+        currentTarget = t;
+      }
+      if (d < bestDist) {
+        bestDist = d;
+        best = t;
+      }
+    });
+    // Hysteresis: only switch prey when the other player is clearly (3m) closer
+    if (currentTarget && currentDist - bestDist < 3) best = currentTarget;
+    this.entityTargetPeer = best.peerId;
+    return best;
+  }
+
+  private makeNameLabel(name: string): THREE.Sprite {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 8, 256, 48);
+      ctx.font = 'bold 30px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#7ef0b8';
+      ctx.fillText(name.toUpperCase(), 128, 33);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sprite.scale.set(0.9, 0.225, 1);
+    sprite.position.y = 1.95;
+    sprite.renderOrder = 10;
+    return sprite;
+  }
+
+  private upsertRemoteAvatar(peerId: string, state: RemotePlayerState): void {
+    let a = this.remoteAvatars.get(peerId);
+    if (!a) {
+      const group = new THREE.Group();
+      group.name = `remote_${peerId}`;
+      const body = new THREE.Group();
+      const hasModel = this.assetLib.isLoaded('player_avatar');
+      if (hasModel) {
+        body.add(this.assetLib.instantiate('player_avatar').root);
+      } else {
+        const capsule = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.28, 1.1, 4, 8),
+          new THREE.MeshStandardMaterial({ color: 0x5d6b66, roughness: 0.8 })
+        );
+        capsule.position.y = 0.84;
+        body.add(capsule);
+      }
+      group.add(body);
+      const light = new THREE.SpotLight(0xfff0d4, 0, 18, Math.PI * 0.22, 0.6, 1.4);
+      light.castShadow = false;
+      light.position.set(0.18, 1.45, -0.15);
+      light.target.position.set(0.18, 1.2, -6);
+      group.add(light);
+      group.add(light.target);
+      const label = this.makeNameLabel(state.name);
+      group.add(label);
+      group.position.set(state.x, state.y, state.z);
+      group.rotation.y = state.yaw;
+      this.scene.add(group);
+      a = { peerId, state, group, body, hasModel, light, label, lastUpdate: this.globalTime, walkPhase: 0, initialized: true };
+      this.remoteAvatars.set(peerId, a);
+      this.showToast(`${state.name} bergabung di dunia ini.`, 'success', 2.6);
+    }
+    a.state = state;
+    a.lastUpdate = this.globalTime;
+  }
+
+  private removeRemoteAvatar(peerId: string): void {
+    const a = this.remoteAvatars.get(peerId);
+    if (!a) return;
+    this.scene.remove(a.group);
+    a.label.material.map?.dispose();
+    a.label.material.dispose();
+    this.remoteAvatars.delete(peerId);
+    if (this.entityTargetPeer === peerId) this.entityTargetPeer = null;
+  }
+
+  private removeAllRemoteAvatarsVisual(): void {
+    this.remoteAvatars.forEach((a) => (a.group.visible = false));
+  }
+
+  private updateRemoteAvatars(dt: number): void {
+    const k = Math.min(1, dt * 12);
+    this.remoteAvatars.forEach((a) => {
+      const st = a.state;
+      const visible =
+        this.phase !== 'title' && st.floorId === this.currentFloorId && !st.hiding && this.globalTime - a.lastUpdate < 5;
+      a.group.visible = visible;
+      if (!visible) return;
+      const g = a.group;
+      const prevX = g.position.x;
+      const prevZ = g.position.z;
+      g.position.x += (st.x - g.position.x) * k;
+      g.position.z += (st.z - g.position.z) * k;
+      g.position.y += (st.y - g.position.y) * k;
+      let dy = st.yaw - g.rotation.y;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      g.rotation.y += dy * k;
+
+      const speed = Math.hypot(g.position.x - prevX, g.position.z - prevZ) / Math.max(dt, 0.0001);
+      const moving = speed > 0.3;
+      a.walkPhase += dt * (moving ? speed * 3.2 : 0);
+      const crouchScale = st.crouching ? 0.68 : 1;
+      a.body.scale.y += (crouchScale - a.body.scale.y) * k;
+      a.body.position.y = moving ? Math.abs(Math.sin(a.walkPhase)) * 0.045 : 0;
+      a.body.rotation.z = moving ? Math.sin(a.walkPhase) * 0.035 : 0;
+      a.label.position.y = 1.95 * a.body.scale.y + 0.05;
+      a.light.intensity = st.flashlightOn && st.alive ? 5.5 : 0;
+      a.light.position.y = 1.45 * a.body.scale.y;
+    });
+  }
+
+  /** Per-frame co-op work: broadcast local player (20Hz), host broadcasts Entitas 09 (15Hz). */
+  private updateNetwork(dt: number): void {
+    this.updateRemoteAvatars(dt);
+    if (!this.net.isConnected() || this.phase === 'title') return;
+
+    this.netSendAccum += dt;
+    if (this.netSendAccum >= 0.05) {
+      this.netSendAccum = 0;
+      this.net.send({
+        type: 'player_state',
+        state: {
+          peerId: this.net.getLocalPeerId(),
+          name: this.net.localName,
+          floorId: this.currentFloorId,
+          x: this.px,
+          y: this.computeStairwellSurfaceY(this.px, this.pz),
+          z: this.pz,
+          yaw: this.yaw,
+          crouching: this.isCrouching || this.keys.has('ControlLeft'),
+          sprinting: this.isSprinting,
+          flashlightOn: this.flashlightOn,
+          hiding: this.isHiding,
+          alive: this.phase !== 'gameover' && this.phase !== 'jumpscare',
+          lockerId: this.currentLocker?.def.id ?? null,
+          lockerFrontX: this.currentLocker?.frontPos.x ?? 0,
+          lockerFrontZ: this.currentLocker?.frontPos.z ?? 0,
+        },
+      });
+    }
+
+    if (this.net.getRole() === 'host') {
+      this.netEntityAccum += dt;
+      if (this.netEntityAccum >= 0.066) {
+        this.netEntityAccum = 0;
+        this.net.send({
+          type: 'entity_state',
+          floorId: this.currentFloorId,
+          x: this.entity.x,
+          z: this.entity.z,
+          yaw: this.entity.yaw,
+          aiState: this.entity.state,
+          visible: this.phase === 'playing' && !this.devDisableEnemy,
+        });
+      }
+    }
+  }
+
   public dispose(): void {
     this.disposed = true;
+    this.net.disconnect();
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
