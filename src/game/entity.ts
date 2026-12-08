@@ -92,6 +92,11 @@ export class HorrorEntity {
   // Animation timers
   private walkPhase = 0;
   private stepAccum = 0;
+  // Co-op client: pose received from host
+  private netTx = 0;
+  private netTz = 0;
+  private netTyaw = 0;
+  private netInit = false;
   private twitchTimer = 1.5;
   private twitchRoll = 0;
   private twitchYaw = 0;
@@ -368,6 +373,7 @@ export class HorrorEntity {
     this.prevPlayerHiding = false;
     this.walkPhase = 0;
     this.stepAccum = 0;
+    this.netInit = false;
   }
 
   /**
@@ -420,6 +426,51 @@ export class HorrorEntity {
   /**
    * Enter temporary recoil/stagger after striking player on non-lethal hit
    */
+  /** Co-op client: store latest host-authoritative pose. */
+  public setNetworkTarget(x: number, z: number, yaw: number, state: EntityAIState): void {
+    if (!this.netInit || Math.hypot(x - this.x, z - this.z) > 4) {
+      this.x = x;
+      this.z = z;
+      this.yaw = yaw;
+      this.netInit = true;
+    }
+    this.netTx = x;
+    this.netTz = z;
+    this.netTyaw = yaw;
+    this.state = state;
+  }
+
+  /** Co-op client: interpolate toward host pose and animate (no local AI). */
+  public updateFromNetwork(
+    dt: number,
+    elapsed: number,
+    onFootstep: (x: number, z: number, isChase: boolean) => void
+  ): void {
+    const prevX = this.x;
+    const prevZ = this.z;
+    const k = Math.min(1, dt * 10);
+    this.x += (this.netTx - this.x) * k;
+    this.z += (this.netTz - this.z) * k;
+    let dy = this.netTyaw - this.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    this.yaw += dy * k;
+    const speed = Math.hypot(this.x - prevX, this.z - prevZ) / Math.max(dt, 0.0001);
+
+    this.root.position.set(this.x, 0, this.z);
+    this.root.rotation.y = this.yaw;
+    this.animateBody(dt, elapsed, speed, false);
+
+    if (speed > 0.25) {
+      this.stepAccum += speed * dt;
+      const stride = this.state === 'chase' ? 1.55 : 1.35;
+      if (this.stepAccum >= stride) {
+        this.stepAccum = 0;
+        onFootstep(this.x, this.z, this.state === 'chase');
+      }
+    }
+  }
+
   public triggerRecoil(duration = 3.8): void {
     this.state = 'recoil';
     this.recoilTimer = duration;

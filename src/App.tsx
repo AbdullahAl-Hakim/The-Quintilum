@@ -80,10 +80,18 @@ export function App() {
           difficulty={hud.difficulty}
           graphicsQuality={hud.graphicsQuality}
           floorId={hud.floorId}
+          netRole={hud.netRole}
+          netStatus={hud.netStatus}
+          netRoomCode={hud.netRoomCode}
+          netPeerCount={hud.netPeerCount}
+          netError={hud.netError}
           muted={hud.muted}
           onSelectDifficulty={handleSelectDifficulty}
           onSelectGraphics={handleSelectGraphics}
           onSelectFloor={handleSelectFloor}
+          onHostRoom={() => engineRef.current?.hostCoopRoom()}
+          onJoinRoom={(code) => engineRef.current?.joinCoopRoom(code)}
+          onLeaveRoom={() => engineRef.current?.leaveCoopRoom()}
           onStart={handleStart}
           onToggleMute={() => engineRef.current?.toggleMute()}
         />

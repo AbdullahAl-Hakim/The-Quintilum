@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Headphones,
   Play,
@@ -33,10 +33,18 @@ interface TitleProps {
   difficulty: Difficulty;
   graphicsQuality: GraphicsQuality;
   floorId: FloorId;
+  netRole: 'offline' | 'host' | 'client';
+  netStatus: 'idle' | 'connecting' | 'waiting' | 'connected' | 'error';
+  netRoomCode: string;
+  netPeerCount: number;
+  netError: string | null;
   muted: boolean;
   onSelectDifficulty: (d: Difficulty) => void;
   onSelectGraphics: (q: GraphicsQuality) => void;
   onSelectFloor: (f: FloorId) => void;
+  onHostRoom: () => void;
+  onJoinRoom: (code: string) => void;
+  onLeaveRoom: () => void;
   onStart: () => void;
   onToggleMute: () => void;
 }
@@ -45,13 +53,22 @@ export const TitleOverlay: React.FC<TitleProps> = ({
   difficulty,
   graphicsQuality,
   floorId,
+  netRole,
+  netStatus,
+  netRoomCode,
+  netPeerCount,
+  netError,
   muted,
   onSelectDifficulty,
   onSelectGraphics,
   onSelectFloor,
+  onHostRoom,
+  onJoinRoom,
+  onLeaveRoom,
   onStart,
   onToggleMute,
 }) => {
+  const [joinCode, setJoinCode] = useState('');
   const cfg = DIFFICULTY_CONFIGS[difficulty];
 
   return (
@@ -177,14 +194,84 @@ export const TitleOverlay: React.FC<TitleProps> = ({
           })}
         </div>
 
+        {/* Co-op P2P Multiplayer (HP <-> Laptop) */}
+        <div className="mt-3.5 flex flex-wrap items-center gap-2 border border-zinc-800/80 bg-black/50 px-3 py-2 max-w-xl">
+          <span className="font-mono-doc text-[10px] tracking-[0.18em] text-emerald-400/90 uppercase mr-1">
+            Co-op P2P:
+          </span>
+          {netRole === 'offline' ? (
+            <>
+              <button
+                onClick={onHostRoom}
+                className="font-mono-doc border border-emerald-700/80 bg-emerald-950/60 px-2.5 py-1 text-[10px] tracking-[0.12em] text-emerald-100 hover:border-emerald-400 transition cursor-pointer"
+              >
+                BUAT ROOM
+              </button>
+              <div className="flex items-center gap-1">
+                <input
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 8))}
+                  placeholder="KODE"
+                  className="w-20 border border-zinc-700 bg-zinc-950/90 px-2 py-1 font-mono-doc text-[11px] tracking-[0.16em] text-zinc-100 uppercase outline-none focus:border-emerald-400"
+                />
+                <button
+                  onClick={() => onJoinRoom(joinCode)}
+                  className="font-mono-doc border border-zinc-700 bg-zinc-900/80 px-2.5 py-1 text-[10px] tracking-[0.12em] text-zinc-200 hover:border-emerald-400 hover:text-white transition cursor-pointer"
+                >
+                  GABUNG
+                </button>
+              </div>
+            </>
+          ) : netRole === 'host' ? (
+            <>
+              <span className="font-mono-doc text-xs font-semibold tracking-[0.2em] text-amber-300 bg-amber-950/50 border border-amber-500/40 px-2 py-0.5">
+                QNT-{netRoomCode}
+              </span>
+              <span className="font-mono-doc text-[10px] text-zinc-300">
+                {netPeerCount > 0 ? `${netPeerCount} Rekan Terhubung!` : 'Menunggu rekan...'}
+              </span>
+              <button
+                onClick={onLeaveRoom}
+                className="ml-auto font-mono-doc border border-red-800/70 bg-red-950/50 px-2 py-0.5 text-[10px] text-red-200 hover:border-red-500 cursor-pointer"
+              >
+                BATAL
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="font-mono-doc text-[11px] text-emerald-300">
+                {netStatus === 'connected'
+                  ? `Terhubung ke QNT-${netRoomCode} — Menunggu Host klik MULAI...`
+                  : `Menghubungkan ke QNT-${netRoomCode}...`}
+              </span>
+              <button
+                onClick={onLeaveRoom}
+                className="ml-auto font-mono-doc border border-red-800/70 bg-red-950/50 px-2 py-0.5 text-[10px] text-red-200 hover:border-red-500 cursor-pointer"
+              >
+                KELUAR
+              </button>
+            </>
+          )}
+          {netError && (
+            <div className="w-full font-mono-doc text-[10px] text-red-400 mt-0.5">
+              {netError}
+            </div>
+          )}
+        </div>
+
         {/* Bold Primary CTA */}
-        <div className="mt-6 flex items-center gap-4">
+        <div className="mt-5 flex items-center gap-4">
           <button
             onClick={onStart}
-            className="group relative inline-flex items-center gap-3 border border-[#e5e2d5]/80 bg-[#e5e2d5] px-8 py-3.5 font-display text-xl font-semibold tracking-[0.22em] text-[#090b0c] shadow-[0_0_40px_rgba(255,245,220,0.16)] transition hover:bg-red-600 hover:border-red-500 hover:text-white cursor-pointer"
+            disabled={netRole === 'client'}
+            className={`group relative inline-flex items-center gap-3 border px-8 py-3.5 font-display text-xl font-semibold tracking-[0.22em] transition ${
+              netRole === 'client'
+                ? 'border-zinc-700 bg-zinc-900/70 text-zinc-500 cursor-not-allowed'
+                : 'border-[#e5e2d5]/80 bg-[#e5e2d5] text-[#090b0c] shadow-[0_0_40px_rgba(255,245,220,0.16)] hover:bg-red-600 hover:border-red-500 hover:text-white cursor-pointer'
+            }`}
           >
             <Play className="h-5 w-5 fill-current" />
-            <span>MULAI</span>
+            <span>{netRole === 'host' ? 'MULAI CO-OP' : netRole === 'client' ? 'MENUNGGU HOST' : 'MULAI'}</span>
           </button>
         </div>
       </div>
