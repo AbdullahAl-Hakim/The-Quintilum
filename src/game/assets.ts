@@ -18,7 +18,27 @@ export type GlbAssetKey =
   | 'ward_locker'
   | 'privacy_screen'
   | 'debris_pile'
-  | 'player_avatar';
+  | 'player_avatar'
+  | 'cryo_tank'
+  | 'server_rack'
+  | 'lab_cabinet_hazard'
+  | 'lab_desk'
+  | 'lab_table_island'
+  | 'lab_fume_hood'
+  | 'biohazard_barrel'
+  | 'gas_cylinder_rack'
+  | 'first_aid_wall_kit'
+  | 'reagent_bottle_amber'
+  | 'clipboard_notes'
+  | 'psx_specimen_tank'
+  | 'psx_alarm_panel'
+  | 'psx_microscope_station'
+  | 'psx_sample_freezer'
+  | 'psx_lab_bench'
+  | 'psx_key'
+  | 'psx_keyed_padlock'
+  | 'psx_combo_padlock'
+  | 'safe_model';
 
 export interface GlbAssetSpec {
   key: GlbAssetKey;
@@ -202,6 +222,171 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     scale: 1.0,
     defaultColliderRadius: 0.36,
     castShadow: false,
+  },
+  // LowPoly Lab Props & PSX Aftermath Research Lab Pack (Scope 1)
+  cryo_tank: {
+    key: 'cryo_tank',
+    url: './models/cryo_tank.glb',
+    label: 'Tabung Krio',
+    scale: 1.0,
+    defaultColliderRadius: 0.6,
+    autoGround: true,
+  },
+  server_rack: {
+    key: 'server_rack',
+    url: './models/server_rack.glb',
+    label: 'Rak Server',
+    scale: 1.0,
+    defaultColliderRadius: 0.52,
+    autoGround: true,
+  },
+  lab_cabinet_hazard: {
+    key: 'lab_cabinet_hazard',
+    url: './models/lab_cabinet_hazard.glb',
+    label: 'Lemari Bahan Kimia',
+    scale: 1.0,
+    defaultColliderRadius: 0.5,
+    autoGround: true,
+  },
+  lab_desk: {
+    key: 'lab_desk',
+    url: './models/lab_desk.glb',
+    label: 'Meja Terminal Lab',
+    scale: 1.0,
+    defaultColliderRadius: 0.65,
+    surfaceAnchorY: 0.84,
+    autoGround: true,
+  },
+  lab_table_island: {
+    key: 'lab_table_island',
+    url: './models/lab_table_island.glb',
+    label: 'Meja Operasi / Lab',
+    scale: 1.0,
+    defaultColliderRadius: 0.72,
+    surfaceAnchorY: 0.9,
+    autoGround: true,
+  },
+  lab_fume_hood: {
+    key: 'lab_fume_hood',
+    url: './models/lab_fume_hood.glb',
+    label: 'Lemari Asam Lab',
+    scale: 1.0,
+    defaultColliderRadius: 0.62,
+    autoGround: true,
+  },
+  biohazard_barrel: {
+    key: 'biohazard_barrel',
+    url: './models/biohazard_barrel.glb',
+    label: 'Drum Biohazard',
+    scale: 1.0,
+    defaultColliderRadius: 0.42,
+    autoGround: true,
+  },
+  gas_cylinder_rack: {
+    key: 'gas_cylinder_rack',
+    url: './models/gas_cylinder_rack.glb',
+    label: 'Rak Tabung Gas',
+    scale: 1.0,
+    defaultColliderRadius: 0.48,
+    autoGround: true,
+  },
+  first_aid_wall_kit: {
+    key: 'first_aid_wall_kit',
+    url: './models/first_aid_wall_kit.glb',
+    label: 'Kotak P3K',
+    scale: 0.9,
+    defaultColliderRadius: 0.2,
+    autoGround: true,
+  },
+  reagent_bottle_amber: {
+    key: 'reagent_bottle_amber',
+    url: './models/reagent_bottle_amber.glb',
+    label: 'Botol Reagen',
+    scale: 1.25,
+    defaultColliderRadius: 0.12,
+    autoGround: true,
+  },
+  clipboard_notes: {
+    key: 'clipboard_notes',
+    url: './models/clipboard_notes.glb',
+    label: 'Berkas Arsip',
+    scale: 1.15,
+    defaultColliderRadius: 0.16,
+    autoGround: true,
+  },
+  psx_specimen_tank: {
+    key: 'psx_specimen_tank',
+    url: './models/psx_aftermath_specimen_tank_full.glb',
+    label: 'Tangki Spesimen PSX',
+    scale: 1.0,
+    defaultColliderRadius: 0.6,
+    autoGround: true,
+  },
+  psx_alarm_panel: {
+    key: 'psx_alarm_panel',
+    url: './models/psx_aftermath_biohazard_alarm_panel.glb',
+    label: 'Panel Alarm Biohazard',
+    scale: 1.0,
+    defaultColliderRadius: 0.25,
+    autoGround: true,
+  },
+  psx_microscope_station: {
+    key: 'psx_microscope_station',
+    url: './models/psx_aftermath_microscope_workstation.glb',
+    label: 'Meja Mikroskop PSX',
+    scale: 1.0,
+    defaultColliderRadius: 0.64,
+    surfaceAnchorY: 0.85,
+    autoGround: true,
+  },
+  psx_sample_freezer: {
+    key: 'psx_sample_freezer',
+    url: './models/psx_aftermath_sample_freezer.glb',
+    label: 'Freezer Sampel PSX',
+    scale: 1.0,
+    defaultColliderRadius: 0.56,
+    autoGround: true,
+  },
+  psx_lab_bench: {
+    key: 'psx_lab_bench',
+    url: './models/psx_aftermath_lab_bench.glb',
+    label: 'Meja Lab PSX',
+    scale: 1.0,
+    defaultColliderRadius: 0.65,
+    surfaceAnchorY: 0.85,
+    autoGround: true,
+  },
+  psx_key: {
+    key: 'psx_key',
+    url: './models/SM_Key_LOD1.glb',
+    label: 'Kunci Akses',
+    scale: 2.2,
+    defaultColliderRadius: 0.15,
+    autoGround: true,
+  },
+  psx_keyed_padlock: {
+    key: 'psx_keyed_padlock',
+    url: './models/SM_KeyedPadlock_LOD1.glb',
+    label: 'Gembok Kunci',
+    scale: 1.4,
+    defaultColliderRadius: 0.15,
+    autoGround: true,
+  },
+  psx_combo_padlock: {
+    key: 'psx_combo_padlock',
+    url: './models/SM_CombinationPadlock_LOD1.glb',
+    label: 'Gembok Kombinasi',
+    scale: 1.4,
+    defaultColliderRadius: 0.15,
+    autoGround: true,
+  },
+  safe_model: {
+    key: 'safe_model',
+    url: './models/safe_model.glb',
+    label: 'Brankas Besi',
+    scale: 0.85,
+    defaultColliderRadius: 0.45,
+    autoGround: true,
   },
 };
 

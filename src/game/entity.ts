@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   DoorBlockQuery,
   ENTITY_SPAWN_GRID,
@@ -58,6 +59,13 @@ export class HorrorEntity {
   private readonly eyeMat: THREE.MeshBasicMaterial;
   private readonly auraLight: THREE.PointLight;
   private readonly wisps: { mesh: THREE.Mesh; phase: number; radius: number; speed: number; y: number }[] = [];
+
+  // Rigged 3D GLB entity model & skeletal animation mixer (Scope 1)
+  private mixer: THREE.AnimationMixer | null = null;
+  private animActions = new Map<string, THREE.AnimationAction>();
+  private activeAnimName = '';
+  private glbLoaded = false;
+  private lastTitleTime = 0;
 
   // Position & yaw
   public x = 0;
@@ -302,6 +310,82 @@ export class HorrorEntity {
     }
 
     this.reset();
+    this.loadRiggedGlbModel();
+  }
+
+  private loadRiggedGlbModel(): void {
+    const loader = new GLTFLoader();
+    loader
+      .loadAsync('./models/mutant_entity.glb')
+      .then((gltf) => {
+        const model = gltf.scene;
+        model.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            mesh.castShadow = false;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+          }
+        });
+
+        // Auto-scale to ~1.92m standing height and ground minY = 0
+        model.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(model);
+        const rawH = Math.max(0.1, box.max.y - box.min.y);
+        const scale = 1.92 / rawH;
+        model.scale.setScalar(scale);
+        model.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(model);
+        model.position.set(
+          -(scaledBox.min.x + scaledBox.max.x) * 0.5,
+          -scaledBox.min.y,
+          -(scaledBox.min.z + scaledBox.max.z) * 0.5
+        );
+
+        const wrapper = new THREE.Group();
+        wrapper.add(model);
+
+        // Hide primitive procedural meshes while keeping auraLight & floating shadow wisps
+        const wispSet = new Set<THREE.Object3D>(this.wisps.map((w) => w.mesh));
+        this.root.children.forEach((child) => {
+          if (child !== this.auraLight && !wispSet.has(child)) {
+            child.visible = false;
+          }
+        });
+
+        this.root.add(wrapper);
+
+        if (gltf.animations && gltf.animations.length > 0) {
+          this.mixer = new THREE.AnimationMixer(model);
+          for (const clip of gltf.animations) {
+            const action = this.mixer.clipAction(clip);
+            if (clip.name === 'Hit_Reaction' || clip.name === 'Death_Fall') {
+              action.setLoop(THREE.LoopOnce, 1);
+              action.clampWhenFinished = true;
+            }
+            this.animActions.set(clip.name, action);
+          }
+          this.playAnim('Standing_Idle', 0.05);
+        }
+        this.glbLoaded = true;
+      })
+      .catch((err) => {
+        console.warn('[HorrorEntity] Failed to load rigged GLB, keeping procedural fallback:', err);
+      });
+  }
+
+  private playAnim(name: string, fadeSec = 0.2, timeScale = 1.0): void {
+    if (!this.mixer) return;
+    const next = this.animActions.get(name) ?? this.animActions.get('Standing_Idle');
+    if (!next) return;
+    next.timeScale = timeScale;
+    if (this.activeAnimName === name) return;
+    const prev = this.animActions.get(this.activeAnimName);
+    next.reset().play();
+    if (prev && prev !== next) {
+      prev.crossFadeTo(next, fadeSec, false);
+    }
+    this.activeAnimName = name;
   }
 
   private makeLeg(skinMat: THREE.Material, darkMat: THREE.Material): THREE.Group {
@@ -402,6 +486,12 @@ export class HorrorEntity {
     this.eyeMat.color.setHex(0xffd79e);
     this.auraLight.color.setHex(0x6b2824);
     this.auraLight.intensity = 0.45 + Math.sin(t * 3.1) * 0.1;
+    if (this.glbLoaded && this.mixer) {
+      const dt = this.lastTitleTime > 0 ? Math.min(0.05, Math.max(0.001, t - this.lastTitleTime)) : 0.016;
+      this.lastTitleTime = t;
+      this.playAnim('Standing_Idle', 0.25, 0.9);
+      this.mixer.update(dt);
+    }
     this.updateWisps(t);
   }
 
@@ -425,6 +515,11 @@ export class HorrorEntity {
     this.eyeMat.color.setHex(0xff3322);
     this.auraLight.color.setHex(0xff3222);
     this.auraLight.intensity = 3.2;
+    if (this.glbLoaded && this.mixer) {
+      this.root.position.y = camPos.y - 1.55;
+      this.playAnim('Bite_Attack', 0.06, 1.45);
+      this.mixer.update(0.024);
+    }
   }
 
   /**
@@ -997,6 +1092,35 @@ export class HorrorEntity {
   private animateBody(dt: number, elapsed: number, speed: number, recoiling: boolean): void {
     const isChase = this.state === 'chase';
     this.walkPhase += dt * (speed > 0.15 ? speed * 2.55 : 1.4);
+
+    if (this.glbLoaded && this.mixer) {
+      this.root.position.y = 0;
+      if (recoiling) {
+        this.playAnim('Hit_Reaction', 0.1, 1.0);
+        this.auraLight.color.setHex(0x883322);
+        this.auraLight.intensity = 0.25;
+      } else if (this.doorBashTimer > 0) {
+        this.playAnim('Claw_Attack', 0.1, 1.35);
+        this.auraLight.color.setHex(0xc92c22);
+        this.auraLight.intensity = 1.05;
+      } else if (isChase) {
+        this.playAnim('Crawl_Fast', 0.14, Math.max(1.0, speed / 3.4));
+        this.auraLight.color.setHex(0xc92c22);
+        this.auraLight.intensity = 1.15 + Math.sin(elapsed * 16) * 0.25;
+      } else if (speed > 0.25) {
+        const clip = this.state === 'search' ? 'Crawl_Slow' : 'Standing_Walk';
+        this.playAnim(clip, 0.22, Math.max(0.75, speed / 2.1));
+        this.auraLight.color.setHex(this.state === 'patrol' ? 0x523632 : 0x8c4424);
+        this.auraLight.intensity = this.state === 'patrol' ? 0.35 : 0.58;
+      } else {
+        this.playAnim('Standing_Idle', 0.25, 1.0);
+        this.auraLight.color.setHex(0x523632);
+        this.auraLight.intensity = 0.35;
+      }
+      this.mixer.update(dt);
+      this.updateWisps(elapsed);
+      return;
+    }
 
     // Random unsettling head twitches!
     this.twitchTimer -= dt;

@@ -342,39 +342,112 @@ export class HorrorAudioEngine {
     }
   }
 
-  public playPlayerFootstep(mode: 'crouch' | 'walk' | 'sprint'): void {
+  public playPlayerFootstep(
+    mode: 'crouch' | 'walk' | 'sprint',
+    surface: 'tile' | 'concrete' | 'water' | 'glass' = 'tile'
+  ): void {
     if (!this.ctx || !this.compressor || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const vol = mode === 'sprint' ? 0.2 : mode === 'walk' ? 0.1 : 0.035;
 
-    // Heel thud
+    // Heel thud (deeper on concrete, softer on water)
     const o = this.ctx.createOscillator();
     const og = this.ctx.createGain();
     o.type = 'sine';
-    const base = mode === 'sprint' ? 115 : 88;
+    const base =
+      surface === 'concrete'
+        ? mode === 'sprint' ? 92 : 70
+        : surface === 'water'
+        ? 145
+        : mode === 'sprint' ? 115 : 88;
     o.frequency.setValueAtTime(base + Math.random() * 18, now);
-    o.frequency.exponentialRampToValueAtTime(34, now + 0.08);
-    og.gain.setValueAtTime(vol * 0.85, now);
-    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    o.frequency.exponentialRampToValueAtTime(surface === 'water' ? 60 : 34, now + 0.085);
+    og.gain.setValueAtTime(vol * (surface === 'water' ? 0.55 : 0.85), now);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
     o.connect(og);
     og.connect(this.compressor);
     o.start(now);
-    o.stop(now + 0.1);
+    o.stop(now + 0.11);
 
-    // Tile grit click
+    // Surface texture noise (tile grit / water splash / glass crunch / basement concrete)
     const n = this.ctx.createBufferSource();
     n.buffer = this.noiseBuffer;
     const f = this.ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 900 + Math.random() * 450;
-    f.Q.value = 2.0;
+    f.type = surface === 'water' ? 'bandpass' : surface === 'glass' ? 'highpass' : 'bandpass';
+    f.frequency.value =
+      surface === 'water'
+        ? 1400 + Math.random() * 500
+        : surface === 'glass'
+        ? 3400 + Math.random() * 900
+        : surface === 'concrete'
+        ? 620 + Math.random() * 260
+        : 900 + Math.random() * 450;
+    f.Q.value = surface === 'water' ? 1.1 : surface === 'glass' ? 1.8 : 2.0;
+    const dur = surface === 'water' ? 0.14 : surface === 'glass' ? 0.1 : 0.065;
     const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(vol * 0.55, now);
-    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    ng.gain.setValueAtTime(vol * (surface === 'water' || surface === 'glass' ? 0.95 : 0.55), now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     n.connect(f);
     f.connect(ng);
     ng.connect(this.compressor);
-    n.start(now, Math.random() * 1.5, 0.08);
+    n.start(now, Math.random() * 1.5, dur + 0.02);
+  }
+
+  public playPuzzleSfx(kind: 'beep' | 'error' | 'solve' | 'valve'): void {
+    if (!this.ctx || !this.compressor) return;
+    const now = this.ctx.currentTime;
+
+    if (kind === 'beep') {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(880 + Math.random() * 120, now);
+      g.gain.setValueAtTime(0.11, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      o.connect(g);
+      g.connect(this.compressor);
+      o.start(now);
+      o.stop(now + 0.07);
+    } else if (kind === 'valve') {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(160, now);
+      o.frequency.exponentialRampToValueAtTime(95, now + 0.16);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      o.connect(g);
+      g.connect(this.compressor);
+      o.start(now);
+      o.stop(now + 0.19);
+    } else if (kind === 'error') {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(195, now);
+      o.frequency.setValueAtTime(140, now + 0.11);
+      g.gain.setValueAtTime(0.15, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      o.connect(g);
+      g.connect(this.compressor);
+      o.start(now);
+      o.stop(now + 0.3);
+    } else {
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        if (!this.ctx || !this.compressor) return;
+        const t = now + idx * 0.075;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.13, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+        o.connect(g);
+        g.connect(this.compressor);
+        o.start(t);
+        o.stop(t + 0.24);
+      });
+    }
   }
 
   public playEntityFootstep(dist: number, pan: number, wallHits: number, isChase: boolean): void {
