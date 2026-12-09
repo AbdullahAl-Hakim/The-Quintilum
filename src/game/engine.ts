@@ -39,6 +39,7 @@ import {
 } from './map';
 import { createTextureBundle, TextureBundle } from './textures';
 import { NetMessage, NetSnapshot, P2PNetworkManager, RemotePlayerState } from './network';
+import { FLOOR_PUZZLE_ANCHORS, PuzzleActionPayload, PuzzleManager } from './puzzles';
 import {
   DIFFICULTY_CONFIGS,
   Difficulty,
@@ -50,6 +51,7 @@ import {
   HudSnapshot,
   InteractPrompt,
   LoreNote,
+  PuzzleRuntimeState,
 } from './types';
 
 interface AABB {
@@ -96,7 +98,16 @@ interface CachedFloorScene {
   exitRightDoor: THREE.Mesh | null;
   exitLight: THREE.PointLight | null;
   freedomLight: THREE.PointLight | null;
+  puzzlePanels: PuzzlePanelInstance[];
   cachedLockerPositions: { x: number; z: number; roomId: string }[];
+}
+
+interface PuzzlePanelInstance {
+  puzzleId: string;
+  wx: number;
+  wz: number;
+  hitMesh: THREE.Mesh;
+  ledMat: THREE.MeshBasicMaterial;
 }
 
 interface DoorInstance {
@@ -305,6 +316,12 @@ export class HorrorGameEngine {
   private showBlueprint = false;
   private pointerLocked = false;
   private activeNote: LoreNote | null = null;
+  private activePuzzleId: string | null = null;
+  private puzzles = new PuzzleManager();
+  private puzzlePanels: PuzzlePanelInstance[] = [];
+  private isDowned = false;
+  private spectatePeerId: string | null = null;
+  private revivesRemaining = 2;
   private readNoteIds = new Set<string>();
   private totalNotes = 5;
 
@@ -748,6 +765,9 @@ export class HorrorGameEngine {
 
     // Fuse Box Panel & Exit Gate
     this.buildFuseBoxAndExit();
+
+    // Modular Floor Puzzle Panels (Keypad / Sequence / Timed Hold)
+    this.buildPuzzlePanels();
 
     // Continuous U-Turn School Stairwells (Downward East & Upward West!)
     this.buildSchoolStairwells();
@@ -1651,6 +1671,79 @@ export class HorrorGameEngine {
     this.levelGroup.add(exitGroup);
   }
 
+  private buildPuzzlePanels(): void {
+    const defs = FLOOR_PUZZLE_ANCHORS[this.currentFloorId] ?? [];
+    for (const def of defs) {
+      // item_slot fusebox uses the dedicated fusebox geometry built in buildFuseBoxAndExit()
+      if (def.kind === 'item_slot') continue;
+
+      const wp = gridToWorld(def.gx, def.gz);
+      const wallOff = TILE_SIZE / 2 - 0.14;
+      let offX = 0;
+      let offZ = 0;
+      let rotY = 0;
+      if (def.facing === 'N') {
+        offZ = wallOff;
+        rotY = 0;
+      } else if (def.facing === 'S') {
+        offZ = -wallOff;
+        rotY = Math.PI;
+      } else if (def.facing === 'W') {
+        offX = wallOff;
+        rotY = Math.PI / 2;
+      } else {
+        offX = -wallOff;
+        rotY = -Math.PI / 2;
+      }
+
+      const group = new THREE.Group();
+      group.position.set(wp.x + offX, 1.44, wp.z + offZ);
+      group.rotation.y = rotY;
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: def.kind === 'keypad' ? 0x202c32 : def.kind === 'sequence' ? 0x382820 : 0x2a2f2a,
+        roughness: 0.52,
+        metalness: 0.68,
+      });
+      const casing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.14), bodyMat);
+      casing.userData = { interactType: 'puzzle', id: def.id };
+      group.add(casing);
+
+      const screenMat = new THREE.MeshStandardMaterial({
+        color: 0x0b1618,
+        emissive: 0x0d3630,
+        emissiveIntensity: 0.65,
+        roughness: 0.35,
+      });
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), screenMat);
+      screen.position.set(0, 0.12, -0.075);
+      screen.rotation.y = Math.PI;
+      group.add(screen);
+
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xe68a2e });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), ledMat);
+      led.position.set(0.15, 0.21, -0.075);
+      group.add(led);
+
+      this.levelGroup.add(group);
+      this.puzzlePanels.push({
+        puzzleId: def.id,
+        wx: wp.x + offX,
+        wz: wp.z + offZ,
+        hitMesh: casing,
+        ledMat,
+      });
+    }
+  }
+
+  private updatePuzzlePanelVisuals(): void {
+    for (const panel of this.puzzlePanels) {
+      const st = this.puzzles.getPuzzle(panel.puzzleId);
+      if (!st) continue;
+      panel.ledMat.color.setHex(st.status === 'solved' ? 0x36f59e : 0xe68a2e);
+    }
+  }
+
   private buildFurnitureAndProps(): void {
     const steelMat = new THREE.MeshStandardMaterial({
       map: this.textures.metalRustMap,
@@ -2414,7 +2507,9 @@ export class HorrorGameEngine {
       this.exitRightDoor = cached.exitRightDoor;
       this.exitLight = cached.exitLight;
       this.freedomLight = cached.freedomLight;
+      this.puzzlePanels = cached.puzzlePanels;
       this.cachedLockerPositions = cached.cachedLockerPositions;
+      this.updatePuzzlePanelVisuals();
       return;
     }
 
@@ -2442,6 +2537,7 @@ export class HorrorGameEngine {
     this.exitRightDoor = null;
     this.exitLight = null;
     this.freedomLight = null;
+    this.puzzlePanels = [];
     this.cachedLockerPositions = LOCKER_DEFS.map((l) => ({
       x: l.x,
       z: l.z,
@@ -2472,8 +2568,10 @@ export class HorrorGameEngine {
       exitRightDoor: this.exitRightDoor,
       exitLight: this.exitLight,
       freedomLight: this.freedomLight,
+      puzzlePanels: this.puzzlePanels,
       cachedLockerPositions: this.cachedLockerPositions,
     });
+    this.updatePuzzlePanelVisuals();
   }
 
   private rebuildActiveFloorGeometry(): void {
@@ -2934,6 +3032,7 @@ export class HorrorGameEngine {
       readNoteIds: Array.from(this.readNoteIds),
       discoveredTiles: this.discoveredTiles.map((row) => [...row]),
       keyRoomHint: this.keyRoomHint,
+      puzzles: this.puzzles.serializeFloor(this.currentFloorId),
     };
   }
 
@@ -2962,6 +3061,8 @@ export class HorrorGameEngine {
       this.exitOpenOffset = saved.exitOpen ? TILE_SIZE * 0.48 : 0;
       this.discoveredTiles = saved.discoveredTiles.map((r) => [...r]);
       this.keyRoomHint = saved.keyRoomHint;
+      this.puzzles.hydrateFloor(targetFloorId, saved.puzzles);
+      this.updatePuzzlePanelVisuals();
 
       const unlockedSet = new Set(saved.unlockedDoorIds);
       const openSet = new Set(saved.openDoorIds);
@@ -3151,15 +3252,27 @@ export class HorrorGameEngine {
     this.beginRun(diff);
   }
 
-  private beginRun(diff?: Difficulty): void {
+  private beginRun(diff?: Difficulty, forcedSeed?: number): void {
     if (diff) this.difficulty = diff;
     this.resetNetRunState();
     this.removeAllRemoteAvatarsVisual();
     this.audio.init();
 
+    // Reset modular PuzzleManager with deterministic session seed (shared in Co-op!)
+    this.puzzles.resetAll(forcedSeed);
+    this.activePuzzleId = null;
+    this.isDowned = false;
+    this.spectatePeerId = null;
+    this.revivesRemaining = this.difficulty === 'nightmare' ? 1 : 2;
+
     // Co-op: host tells every client to start the same run (sent BEFORE items so clients don't wipe them)
     if (this.net.getRole() === 'host' && this.net.isConnected()) {
-      this.net.send({ type: 'start_game', difficulty: this.difficulty, startFloorId: this.startFloorId });
+      this.net.send({
+        type: 'start_game',
+        difficulty: this.difficulty,
+        startFloorId: this.startFloorId,
+        sessionSeed: this.puzzles.getSessionSeed(),
+      });
     }
 
     // Reset all persistent multi-floor states and load the selected starting floor
@@ -3282,9 +3395,10 @@ export class HorrorGameEngine {
   }
 
   public resumeGame(): void {
-    if (this.phase === 'paused' || this.phase === 'note') {
+    if (this.phase === 'paused' || this.phase === 'note' || this.phase === 'puzzle') {
       this.audio.init();
       this.activeNote = null;
+      this.activePuzzleId = null;
       this.phase = 'playing';
       this.keys.clear();
       this.requestPointerLock();
@@ -3305,6 +3419,9 @@ export class HorrorGameEngine {
   public returnToTitle(): void {
     this.phase = 'title';
     this.activeNote = null;
+    this.activePuzzleId = null;
+    this.isDowned = false;
+    this.spectatePeerId = null;
     this.showBlueprint = false;
     this.keys.clear();
     this.exitPointerLock();
@@ -3318,6 +3435,102 @@ export class HorrorGameEngine {
       this.requestPointerLock();
       this.emitHud();
     }
+  }
+
+  public closePuzzle(): void {
+    if (this.phase === 'puzzle') {
+      this.activePuzzleId = null;
+      this.phase = 'playing';
+      this.requestPointerLock();
+      this.emitHud();
+    }
+  }
+
+  private openPuzzle(puzzleId: string): void {
+    const st = this.puzzles.getPuzzle(puzzleId);
+    if (!st) return;
+    this.activePuzzleId = puzzleId;
+    this.phase = 'puzzle';
+    this.keys.clear();
+    this.exitPointerLock();
+    this.emitHud();
+  }
+
+  public performPuzzleAction(puzzleId: string, action: PuzzleActionPayload): void {
+    const boostedAction: PuzzleActionPayload =
+      action.type === 'timed_hold_step'
+        ? {
+            ...action,
+            coopActive:
+              this.net.isConnected() &&
+              Array.from(this.remoteAvatars.values()).some(
+                (a) =>
+                  a.state.alive &&
+                  a.state.floorId === this.currentFloorId &&
+                  Math.hypot(a.state.x - this.px, a.state.z - this.pz) < 4.5
+              ),
+          }
+        : action;
+
+    const res = this.puzzles.applyAction(puzzleId, boostedAction);
+    if (!res) return;
+
+    if (res.feedbackText) {
+      this.showToast(res.feedbackText, res.feedbackTone ?? 'neutral', 3.4);
+    }
+    if (res.mistakeNow) {
+      this.audio.playDoorLockedRattle();
+      this.screenShake = Math.max(this.screenShake, 0.2);
+    } else if (res.solvedNow) {
+      this.audio.playPowerSwitch();
+      this.applyPuzzleSolvedReward(res.state);
+      if (this.phase === 'puzzle' && this.activePuzzleId === puzzleId) {
+        this.activePuzzleId = null;
+        this.phase = 'playing';
+        this.requestPointerLock();
+      }
+    } else if (res.changed && boostedAction.type !== 'timed_hold_step') {
+      this.audio.playPickup('key');
+    }
+
+    if (res.noiseRadius && res.noiseRadius > 0) {
+      this.emitSound({
+        x: this.px,
+        z: this.pz,
+        radius: res.noiseRadius,
+        priority: res.mistakeNow ? 8 : 6,
+        kind: res.mistakeNow ? 'door' : 'fuse',
+      });
+    }
+
+    if (res.changed && this.net.isConnected()) {
+      this.net.send({
+        type: 'puzzle_sync',
+        floorId: res.state.floorId,
+        puzzle: res.state,
+        byName: this.net.localName,
+      });
+    }
+
+    this.updatePuzzlePanelVisuals();
+    this.emitHud();
+  }
+
+  private applyPuzzleSolvedReward(state: PuzzleRuntimeState): void {
+    if (state.floorId !== this.currentFloorId) return;
+    if (state.rewardType === 'unlock_door') {
+      for (const d of this.doors) {
+        if (!d.unlocked) {
+          d.unlocked = true;
+          d.locked = false;
+          const led = d.pivot.parent?.getObjectByName('lock_led') as THREE.Mesh | undefined;
+          if (led) (led.material as THREE.MeshBasicMaterial).color.setHex(0x2fd68a);
+          this.netSendDoor(d);
+        }
+      }
+      this.hasDoctorKey = true;
+    }
+    this.updatePuzzlePanelVisuals();
   }
 
   public requestPointerLock(): void {
@@ -3345,6 +3558,7 @@ export class HorrorGameEngine {
   // Mobile/fallback action triggers callable from HUD buttons if desired
   public triggerInteract(): void {
     if (this.phase !== 'playing') return;
+    if (this.isDowned) return;
     if (this.isHiding) {
       this.exitLocker();
       return;
@@ -3651,6 +3865,7 @@ export class HorrorGameEngine {
   }
 
   private applyLookDelta(dyaw: number, dpitch: number): void {
+    if (this.isDowned) return;
     if (this.isHiding) {
       this.hidePeekYaw = Math.max(-0.46, Math.min(0.46, this.hidePeekYaw - dyaw));
       this.hidePeekPitch = Math.max(-0.32, Math.min(0.32, this.hidePeekPitch - dpitch));
@@ -3855,6 +4070,17 @@ export class HorrorGameEngine {
         this.fusesCarried--;
       }
       this.audio.playFuseInstall();
+      if (this.currentFloorId === 'floor1') {
+        const res = this.puzzles.applyAction('f1_main_fusebox', { type: 'item_install', amount: toInstall });
+        if (res?.changed && this.net.isConnected()) {
+          this.net.send({
+            type: 'puzzle_sync',
+            floorId: 'floor1',
+            puzzle: res.state,
+            byName: this.net.localName,
+          });
+        }
+      }
       this.netSendFuseSync();
       this.screenShake = Math.max(this.screenShake, 0.25);
 
@@ -3918,7 +4144,7 @@ export class HorrorGameEngine {
     if (p.kind === 'note' && p.note) {
       p.read = true;
       this.readNoteIds.add(p.note.id);
-      this.activeNote = p.note;
+      this.activeNote = this.puzzles.enrichLoreNote(this.currentFloorId, p.note);
       this.phase = 'note';
       this.keys.clear();
       this.audio.playPickup('note');
@@ -4080,20 +4306,25 @@ export class HorrorGameEngine {
         pushOut(this.lockers[i].aabb);
       }
 
-      // Open sliding GLB drawers (cached AABB — zero per-frame vertex scans!)
+      // Open sliding GLB drawers (cached AABB — slimmer padding prevents wedging in narrow aisles!)
       for (let i = 0; i < this.containers.length; i++) {
         const c = this.containers[i];
-        if (c.openProgress > 0.12 && c.cachedAabb) {
-          pushOut(c.cachedAabb);
+        if (c.openProgress > 0.25 && c.cachedAabb) {
+          pushOut({
+            minX: c.cachedAabb.minX + 0.04,
+            maxX: c.cachedAabb.maxX - 0.04,
+            minZ: c.cachedAabb.minZ + 0.04,
+            maxZ: c.cachedAabb.maxZ - 0.04,
+          });
         }
       }
 
-      // Closed / locked door leaves
+      // Closed / locked door leaves (skip collision once door swings past 0.35 rad so player never snags)
       for (let i = 0; i < this.doors.length; i++) {
         const d = this.doors[i];
-        if (!d.isOpen && Math.abs(d.angle) < 0.45) {
-          const hw = d.orientation === 'H' ? 0.78 : 0.14;
-          const hd = d.orientation === 'H' ? 0.14 : 0.78;
+        if (!d.isOpen && Math.abs(d.angle) < 0.35) {
+          const hw = d.orientation === 'H' ? 0.76 : 0.12;
+          const hd = d.orientation === 'H' ? 0.12 : 0.76;
           pushOut({ minX: d.wx - hw, maxX: d.wx + hw, minZ: d.wz - hd, maxZ: d.wz + hd });
         }
       }
@@ -4120,6 +4351,9 @@ export class HorrorGameEngine {
         }
       }
     }
+
+    // Final static wall clamp pass guarantees dynamic props/drawers never push player into a wall
+    for (let i = 0; i < this.staticColliders.length; i++) pushOut(this.staticColliders[i]);
 
     return { x, z };
   }
@@ -4228,6 +4462,34 @@ export class HorrorGameEngine {
     this.flashlightCone.visible = false;
 
     if (this.jumpscareTimer <= 0) {
+      // Co-op Downed / Spectate: if any teammate is still alive, enter downed/spectate mode instead of instant gameover!
+      const aliveTeammate = this.net.isConnected()
+        ? Array.from(this.remoteAvatars.values()).find((a) => a.state.alive)
+        : undefined;
+      if (aliveTeammate) {
+        this.isDowned = true;
+        this.spectatePeerId = aliveTeammate.peerId;
+        this.phase = 'playing';
+        this.net.send({
+          type: 'player_downed',
+          peerId: this.net.getLocalPeerId(),
+          name: this.net.localName,
+          floorId: this.currentFloorId,
+          x: this.px,
+          z: this.pz,
+        });
+        this.showToast(
+          `Kamu gugur! Menyaksikan ${aliveTeammate.state.name} — minta rekan melakukan Revive [E].`,
+          'danger',
+          5.0
+        );
+        this.emitHud();
+        return;
+      }
+
+      if (this.net.isConnected()) {
+        this.net.send({ type: 'coop_gameover', cause: this.causeOfDeath });
+      }
       this.phase = 'gameover';
       this.exitPointerLock();
       this.emitHud();
@@ -4237,12 +4499,45 @@ export class HorrorGameEngine {
   private updatePlaying(dt: number): void {
     const cfg = DIFFICULTY_CONFIGS[this.difficulty];
     this.runElapsed += dt;
-    this.flashlightHand.visible = !this.isHiding;
 
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toastText = null;
     }
+
+    // Co-op Downed / Spectate camera mode: watch alive teammate while waiting for revive
+    if (this.isDowned) {
+      this.flashlightHand.visible = false;
+      this.flashlight.intensity = 0;
+      this.flashlightCone.visible = false;
+      this.focusedAction = null;
+
+      let target = this.spectatePeerId ? this.remoteAvatars.get(this.spectatePeerId) : undefined;
+      if (!target || !target.state.alive) {
+        target = Array.from(this.remoteAvatars.values()).find((a) => a.state.alive);
+        this.spectatePeerId = target?.peerId ?? null;
+      }
+
+      if (target && target.state.alive) {
+        const st = target.state;
+        if (st.floorId === this.currentFloorId) {
+          const backX = st.x + Math.sin(st.yaw) * 1.45;
+          const backZ = st.z + Math.cos(st.yaw) * 1.45;
+          this.camera.position.lerp(new THREE.Vector3(backX, st.y + 1.85, backZ), Math.min(1, dt * 6));
+          this.camera.lookAt(st.x, st.y + 1.35, st.z);
+        }
+      } else {
+        // All co-op players are downed -> trigger shared gameover
+        this.isDowned = false;
+        this.phase = 'gameover';
+        this.exitPointerLock();
+        this.emitHud();
+      }
+      this.updateDustAndLamps(dt, 99, this.powerActivated);
+      return;
+    }
+
+    this.flashlightHand.visible = !this.isHiding;
     if (this.damageFlash > 0) this.damageFlash = Math.max(0, this.damageFlash - dt * 0.65);
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 2.4);
     if (this.adrenalineTimer > 0) this.adrenalineTimer = Math.max(0, this.adrenalineTimer - dt);
@@ -4438,6 +4733,9 @@ export class HorrorGameEngine {
           this.showBlueprint = false;
           this.exitPointerLock();
           this.audio.playExitUnlocked();
+          if (this.net.isConnected()) {
+            this.net.send({ type: 'coop_victory', byName: this.net.localName });
+          }
           this.emitHud();
           return;
         }
@@ -4469,6 +4767,9 @@ export class HorrorGameEngine {
               this.showBlueprint = false;
               this.exitPointerLock();
               this.audio.playExitUnlocked();
+              if (this.net.isConnected()) {
+                this.net.send({ type: 'coop_victory', byName: this.net.localName });
+              }
               this.emitHud();
               return;
             }
@@ -5033,6 +5334,41 @@ export class HorrorGameEngine {
 
   private updateInteractFocus(): void {
     this.focusedAction = null;
+    if (this.isDowned) return;
+
+    // Co-op Revive priority: if a downed teammate is within 2.4m on this floor and revives remain
+    if (this.net.isConnected() && this.revivesRemaining > 0) {
+      for (const a of this.remoteAvatars.values()) {
+        if (!a.state.alive && a.state.floorId === this.currentFloorId) {
+          const dPeer = Math.hypot(a.state.x - this.px, a.state.z - this.pz);
+          if (dPeer < 2.4) {
+            this.focusedAction = {
+              prompt: {
+                key: 'E',
+                label: `Revive ${a.state.name}`,
+                sublabel: `Sisa Revive Tim: ${this.revivesRemaining}`,
+              },
+              execute: () => {
+                if (this.revivesRemaining <= 0) return;
+                this.revivesRemaining--;
+                a.state.alive = true;
+                this.audio.playPickup('medkit');
+                this.net.send({
+                  type: 'player_revive',
+                  targetPeerId: a.peerId,
+                  byName: this.net.localName,
+                  revivesRemaining: this.revivesRemaining,
+                });
+                this.showToast(`Berhasil me-revive ${a.state.name}!`, 'success', 3.0);
+                this.emitHud();
+              },
+            };
+            return;
+          }
+        }
+      }
+    }
+
     if (this.isHiding) {
       this.focusedAction = {
         prompt: {
@@ -5082,6 +5418,12 @@ export class HorrorGameEngine {
       const dz = c.wz - pz;
       if (dx * dx + dz * dz < maxDistSq) targets.push(c.hitMesh);
     }
+    for (let i = 0; i < this.puzzlePanels.length; i++) {
+      const pz = this.puzzlePanels[i];
+      const dx = pz.wx - px;
+      const dz = pz.wz - this.pz;
+      if (dx * dx + dz * dz < maxDistSq) targets.push(pz.hitMesh);
+    }
     for (let i = 0; i < this.pickups.length; i++) {
       const p = this.pickups[i];
       if (p.collected && p.kind !== 'note') continue;
@@ -5102,7 +5444,17 @@ export class HorrorGameEngine {
 
     if (hits.length === 0) return;
 
-    const hit = hits[0];
+    // Prioritize an unobstructed pickup inside an open drawer over the drawer's front hitbox
+    let hit = hits[0];
+    const firstType = (hit.object.userData as { interactType?: string }).interactType;
+    if (firstType === 'container' && hits.length > 1) {
+      const pickupHit = hits.find(
+        (h) =>
+          (h.object.userData as { interactType?: string }).interactType === 'pickup' &&
+          h.distance - hit.distance < 0.55
+      );
+      if (pickupHit) hit = pickupHit;
+    }
     // Prevent interacting through solid walls (pull target slightly back toward player for wall-mounted panels/gates)
     const rdx = hit.point.x - this.px;
     const rdz = hit.point.z - this.pz;
@@ -5206,6 +5558,17 @@ export class HorrorGameEngine {
           sublabel: 'Tahan [SPASI] di dalam jika ia dekat',
         },
         execute: () => this.enterLocker(lk),
+      };
+    } else if (ud.interactType === 'puzzle' && ud.id) {
+      const st = this.puzzles.getPuzzle(ud.id);
+      if (!st) return;
+      this.focusedAction = {
+        prompt: {
+          key: 'E',
+          label: st.status === 'solved' ? `${st.label} (Aktif)` : `Akses ${st.label}`,
+          sublabel: st.status === 'solved' ? 'Sudah terselesaikan' : st.description,
+        },
+        execute: () => this.openPuzzle(st.id),
       };
     } else if (ud.interactType === 'fusebox') {
       if (this.powerActivated) {
@@ -5404,6 +5767,13 @@ export class HorrorGameEngine {
       toastText: this.toastText,
       toastTone: this.toastTone,
       activeNote: this.activeNote,
+      activePuzzle: this.activePuzzleId ? this.puzzles.getPuzzle(this.activePuzzleId) : null,
+      floorPuzzles: this.puzzles.getFloorSummaries(this.currentFloorId),
+      isDowned: this.isDowned,
+      spectateTargetName: this.spectatePeerId
+        ? this.remoteAvatars.get(this.spectatePeerId)?.state.name ?? null
+        : null,
+      revivesRemaining: this.revivesRemaining,
 
       entityDistance: this.cachedEntityDist,
       emfLevel: this.cachedEmf,
@@ -5517,7 +5887,18 @@ export class HorrorGameEngine {
 
   /** Send full run state to a peer that joined while the host is already playing. */
   private netSendFullSync(peerId: string): void {
-    this.net.sendTo(peerId, { type: 'start_game', difficulty: this.difficulty, startFloorId: this.currentFloorId });
+    this.net.sendTo(peerId, {
+      type: 'start_game',
+      difficulty: this.difficulty,
+      startFloorId: this.currentFloorId,
+      sessionSeed: this.puzzles.getSessionSeed(),
+    });
+    const fullPuzzles = this.puzzles.serializeAll();
+    this.net.sendTo(peerId, {
+      type: 'puzzle_full_sync',
+      sessionSeed: fullPuzzles.sessionSeed,
+      puzzles: fullPuzzles.puzzles,
+    });
     (Object.keys(this.netFloorItems) as FloorId[]).forEach((fid) => {
       this.net.sendTo(peerId, { type: 'floor_items', floorId: fid, data: this.netFloorItems[fid] as never });
     });
@@ -5620,7 +6001,7 @@ export class HorrorGameEngine {
         if (role !== 'client') break;
         this.difficulty = msg.difficulty;
         this.startFloorId = msg.startFloorId;
-        this.beginRun(msg.difficulty);
+        this.beginRun(msg.difficulty, msg.sessionSeed);
         this.showToast('Sesi co-op dimulai oleh Host!', 'success', 3.5);
         break;
       }
@@ -5718,6 +6099,74 @@ export class HorrorGameEngine {
             this.showToast(`Rekan memasang sekering (${this.fusesInstalled}/${this.fusesTotal}).`, 'success', 3.0);
           }
           this.applyFuseVisuals();
+        }
+        break;
+      }
+      case 'puzzle_full_sync': {
+        this.puzzles.hydrateAll({ sessionSeed: msg.sessionSeed, puzzles: msg.puzzles });
+        this.updatePuzzlePanelVisuals();
+        break;
+      }
+      case 'puzzle_sync': {
+        const prev = this.puzzles.getPuzzle(msg.puzzle.id);
+        this.puzzles.hydrateSingle(msg.puzzle);
+        if (msg.puzzle.status === 'solved' && prev?.status !== 'solved') {
+          this.applyPuzzleSolvedReward(msg.puzzle);
+          this.audio.playPowerSwitch();
+          if (msg.byName) {
+            this.showToast(`${msg.byName} menyelesaikan ${msg.puzzle.label}!`, 'success', 3.4);
+          }
+        }
+        this.updatePuzzlePanelVisuals();
+        break;
+      }
+      case 'player_downed': {
+        const av = this.remoteAvatars.get(from);
+        if (av) av.state.alive = false;
+        this.showToast(`${msg.name} gugur! Dekati untuk Revive [E].`, 'danger', 4.0);
+        // If local player is also downed and no teammates remain alive, trigger shared gameover
+        if (this.isDowned && !Array.from(this.remoteAvatars.values()).some((a) => a.state.alive)) {
+          this.isDowned = false;
+          this.phase = 'gameover';
+          this.exitPointerLock();
+        }
+        break;
+      }
+      case 'player_revive': {
+        this.revivesRemaining = Math.min(this.revivesRemaining, msg.revivesRemaining);
+        if (msg.targetPeerId === this.net.getLocalPeerId() && this.isDowned) {
+          this.isDowned = false;
+          this.spectatePeerId = null;
+          this.health = 1;
+          this.stamina = 65;
+          this.audio.playPickup('medkit');
+          this.showToast(`${msg.byName} berhasil me-revive kamu!`, 'success', 3.8);
+          this.requestPointerLock();
+        } else {
+          const av = this.remoteAvatars.get(msg.targetPeerId);
+          if (av) av.state.alive = true;
+          this.showToast(`${msg.byName} me-revive rekan tim!`, 'success', 2.8);
+        }
+        break;
+      }
+      case 'coop_victory': {
+        if (this.phase !== 'victory') {
+          this.isDowned = false;
+          this.phase = 'victory';
+          this.showBlueprint = false;
+          this.exitPointerLock();
+          this.audio.playExitUnlocked();
+          this.showToast(`${msg.byName} membuka jalan keluar — TIM BERHASIL LOLOS!`, 'success', 4.5);
+        }
+        break;
+      }
+      case 'coop_gameover': {
+        if (this.phase !== 'gameover') {
+          this.isDowned = false;
+          this.causeOfDeath = msg.cause;
+          this.phase = 'gameover';
+          this.showBlueprint = false;
+          this.exitPointerLock();
         }
         break;
       }
@@ -5921,7 +6370,7 @@ export class HorrorGameEngine {
           sprinting: this.isSprinting,
           flashlightOn: this.flashlightOn,
           hiding: this.isHiding,
-          alive: this.phase !== 'gameover' && this.phase !== 'jumpscare',
+          alive: !this.isDowned && this.phase !== 'gameover' && this.phase !== 'jumpscare',
           lockerId: this.currentLocker?.def.id ?? null,
           lockerFrontX: this.currentLocker?.frontPos.x ?? 0,
           lockerFrontZ: this.currentLocker?.frontPos.z ?? 0,
