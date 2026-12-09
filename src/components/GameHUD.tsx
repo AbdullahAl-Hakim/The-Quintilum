@@ -179,6 +179,34 @@ export const GameHUD: React.FC<Props> = ({
               </span>
             )}
           </div>
+
+          {hud.floorPuzzles && hud.floorPuzzles.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pl-1 pt-0.5">
+              {hud.floorPuzzles.map((pz) => (
+                <span
+                  key={pz.id}
+                  className={`font-mono-doc border px-1.5 py-0.5 text-[9px] tracking-wider ${
+                    pz.status === 'solved'
+                      ? 'border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+                      : 'border-amber-500/35 bg-black/55 text-amber-200/90'
+                  }`}
+                >
+                  {pz.status === 'solved' ? '✓' : '◆'} {pz.label}: {pz.progressText}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {hud.isDowned && (
+            <div className="mt-1 border border-red-500/60 bg-red-950/80 px-3 py-1.5 font-mono-doc text-[11px] text-red-100">
+              <div className="font-bold tracking-widest">GUGUR — MODE SPECTATE</div>
+              <div className="text-[10px] text-red-200/90">
+                {hud.spectateTargetName
+                  ? `Menyaksikan ${hud.spectateTargetName} • Sisa Revive Tim: ${hud.revivesRemaining}`
+                  : `Menunggu rekan melakukan revive... (Sisa Revive: ${hud.revivesRemaining})`}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Top-Center: Compact Android / Mobile Telemetry Bar (prevents overlap with bottom joystick & buttons!) */}

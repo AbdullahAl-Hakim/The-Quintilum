@@ -3,6 +3,7 @@ export type GamePhase =
   | 'playing'
   | 'paused'
   | 'note'
+  | 'puzzle'
   | 'jumpscare'
   | 'gameover'
   | 'victory';
@@ -12,6 +13,48 @@ export type Difficulty = 'normal' | 'nightmare';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type FloorId = 'floor3' | 'floor2' | 'floor1';
+
+export type PuzzleKind = 'keypad' | 'sequence' | 'item_slot' | 'timed_hold';
+
+export type PuzzleStatus = 'locked' | 'active' | 'solved';
+
+export interface PuzzleRuntimeState {
+  id: string;
+  floorId: FloorId;
+  kind: PuzzleKind;
+  label: string;
+  description: string;
+  status: PuzzleStatus;
+  /** keypad: 4-digit target PIN & current entered digits */
+  targetCode?: string;
+  enteredCode?: string;
+  /** sequence: target valve/switch order & current pressed sequence */
+  targetSequence?: string[];
+  sequenceOptions?: string[];
+  currentSequence?: string[];
+  /** item_slot: required items & installed count */
+  requiredItems?: number;
+  installedItems?: number;
+  itemLabel?: string;
+  /** timed_hold: required hold seconds & current progress 0..1 */
+  holdDuration?: number;
+  holdProgress?: number;
+  /** optional co-op dual switch boost */
+  coopBoost?: boolean;
+  /** mistake counter for audio/entity alert feedback */
+  mistakes: number;
+  /** reward triggered when solved */
+  rewardType: 'unlock_door' | 'unlock_exit_power' | 'activate_generator';
+  rewardTargetId?: string;
+}
+
+export interface PuzzleHudSummary {
+  id: string;
+  label: string;
+  kind: PuzzleKind;
+  status: PuzzleStatus;
+  progressText: string;
+}
 
 /**
  * Serializable per-floor persistent state (ready for P2P WebRTC sync!)
@@ -30,6 +73,7 @@ export interface FloorRuntimeState {
   readNoteIds: string[];
   discoveredTiles: boolean[][];
   keyRoomHint: string;
+  puzzles?: Record<string, PuzzleRuntimeState>;
 }
 
 export type EntityAIState =
@@ -188,6 +232,13 @@ export interface HudSnapshot {
   toastText: string | null;
   toastTone: 'neutral' | 'warn' | 'danger' | 'success';
   activeNote: LoreNote | null;
+  activePuzzle: PuzzleRuntimeState | null;
+  floorPuzzles: PuzzleHudSummary[];
+
+  // Co-op downed / spectate / revive status
+  isDowned: boolean;
+  spectateTargetName: string | null;
+  revivesRemaining: number;
 
   // Horror tension / sensor
   entityDistance: number;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   DoorBlockQuery,
   ENTITY_SPAWN_GRID,
+  EXIT_GRID,
   findPathAStar,
   gridToWorld,
   hasLineOfSight,
@@ -84,6 +85,9 @@ export class HorrorEntity {
   private doorBashTile: GridPoint | null = null;
   private directorTimer = 18;
   private breathAlertCooldown = 0;
+  private stuckTimer = 0;
+  private lastProgressX = 0;
+  private lastProgressZ = 0;
 
   // Waypoint recency tracking (timestamp of last visit)
   private waypointVisitedAt: number[] = PATROL_WAYPOINTS.map(() => -999);
@@ -809,9 +813,9 @@ export class HorrorEntity {
       if (dSelf < 3) score -= 20;
 
       if (ctx.powerActivated) {
-        // During finale red-alert, converge aggressively toward Lobi & Koridor Selatan!
-        const dLobi = Math.hypot(wp.x - 10, wp.z - 16);
-        score += Math.max(0, 34 - dLobi * 2.2);
+        // During finale red-alert, converge aggressively toward the active floor's exit gate!
+        const dExit = Math.hypot(wp.x - EXIT_GRID.x, wp.z - EXIT_GRID.z);
+        score += Math.max(0, 34 - dExit * 2.2);
       } else if (biasTowardPlayer) {
         // Sweet spot tension zone: 9m..20m from player (creates dread without cheap spawn-camping!)
         const idealDelta = Math.abs(dPlayer - 13);
@@ -861,7 +865,39 @@ export class HorrorEntity {
     }
 
     if (this.path.length === 0) {
+      // If target is on a different tile and A* found NO valid path (e.g. behind a locked door),
+      // abandon the unreachable target instead of walking into walls!
+      if (myGrid.x !== goalGrid.x || myGrid.z !== goalGrid.z) {
+        this.targetWorld = null;
+        if (this.state === 'investigate' || this.state === 'chase') {
+          this.enterSearchState({ x: this.x, z: this.z });
+        } else if (this.state === 'patrol') {
+          this.pickNextPatrolWaypoint(ctx, false);
+        }
+        return 0;
+      }
       return this.steerDirectly(target.x, target.z, speed, ctx.dt, ctx);
+    }
+
+    // Stuck-recovery watchdog: if entity fails to advance > 0.12m over 1.3s, re-route cleanly
+    const movedSinceCheck = Math.hypot(this.x - this.lastProgressX, this.z - this.lastProgressZ);
+    if (movedSinceCheck > 0.14) {
+      this.lastProgressX = this.x;
+      this.lastProgressZ = this.z;
+      this.stuckTimer = 0;
+    } else {
+      this.stuckTimer += ctx.dt;
+      if (this.stuckTimer > 1.35) {
+        this.stuckTimer = 0;
+        this.path = [];
+        this.pathRecalcTimer = 0;
+        if (this.state === 'patrol') {
+          this.pickNextPatrolWaypoint(ctx, false);
+        } else if (this.state === 'investigate') {
+          this.enterSearchState({ x: this.x, z: this.z });
+        }
+        return 0;
+      }
     }
 
     const nextTile = this.path[0];
@@ -910,13 +946,26 @@ export class HorrorEntity {
     const nx = this.x + (dx / dist) * step;
     const nz = this.z + (dz / dist) * step;
 
-    // Gentle wall safety check so entity never clips through corners
-    const gx = worldToGrid(nx, this.z);
-    if (!isWallTile(gx.x, gx.z) && ctx.doorQuery(gx.x, gx.z) !== 'locked') {
+    // Body-radius wall & locked-door clearance check (prevents shoulder clipping on doorframes)
+    const bodyR = 0.26;
+    const isBlocked = (wx: number, wz: number): boolean => {
+      const checks = [
+        worldToGrid(wx - bodyR, wz - bodyR),
+        worldToGrid(wx + bodyR, wz - bodyR),
+        worldToGrid(wx - bodyR, wz + bodyR),
+        worldToGrid(wx + bodyR, wz + bodyR),
+      ];
+      for (let i = 0; i < checks.length; i++) {
+        const c = checks[i];
+        if (isWallTile(c.x, c.z) || ctx.doorQuery(c.x, c.z) === 'locked') return true;
+      }
+      return false;
+    };
+
+    if (!isBlocked(nx, this.z)) {
       this.x = nx;
     }
-    const gz = worldToGrid(this.x, nz);
-    if (!isWallTile(gz.x, gz.z) && ctx.doorQuery(gz.x, gz.z) !== 'locked') {
+    if (!isBlocked(this.x, nz)) {
       this.z = nz;
     }
 

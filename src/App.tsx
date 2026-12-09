@@ -3,6 +3,7 @@ import { BlueprintMap } from './components/BlueprintMap';
 import { GameHUD } from './components/GameHUD';
 import { MobileControls } from './components/MobileControls';
 import { NoteModal } from './components/NoteModal';
+import { PuzzleModal } from './components/PuzzleModal';
 import {
   EndOverlay,
   JumpscareOverlay,
@@ -154,6 +155,14 @@ export function App() {
           notesFound={hud.notesFoundCount}
           totalNotes={hud.totalNotesCount}
           onClose={() => engineRef.current?.closeNote()}
+        />
+      )}
+
+      {hud && hud.phase === 'puzzle' && hud.activePuzzle && (
+        <PuzzleModal
+          puzzle={hud.activePuzzle}
+          onAction={(puzzleId, action) => engineRef.current?.performPuzzleAction(puzzleId, action)}
+          onClose={() => engineRef.current?.closePuzzle()}
         />
       )}
 

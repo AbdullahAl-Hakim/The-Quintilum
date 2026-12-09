@@ -1,5 +1,5 @@
 import Peer, { DataConnection } from 'peerjs';
-import { Difficulty, EntityAIState, FloorId } from './types';
+import { Difficulty, EntityAIState, FloorId, PuzzleRuntimeState } from './types';
 
 export type NetRole = 'offline' | 'host' | 'client';
 export type NetStatus = 'idle' | 'connecting' | 'waiting' | 'connected' | 'error';
@@ -31,7 +31,7 @@ export interface NetFloorItems {
 export type NetMessage =
   | { type: 'hello'; name: string }
   | { type: 'lobby_info'; peers: { peerId: string; name: string }[] }
-  | { type: 'start_game'; difficulty: Difficulty; startFloorId: FloorId }
+  | { type: 'start_game'; difficulty: Difficulty; startFloorId: FloorId; sessionSeed?: number }
   | { type: 'floor_items'; floorId: FloorId; data: NetFloorItems }
   | { type: 'entity_attack'; targetPeerId: string; fromLocker: boolean }
   | { type: 'player_state'; state: RemotePlayerState }
@@ -71,6 +71,39 @@ export type NetMessage =
       fusesInstalled: number;
       powerActivated: boolean;
       exitOpen: boolean;
+    }
+  | {
+      type: 'puzzle_sync';
+      floorId: FloorId;
+      puzzle: PuzzleRuntimeState;
+      byName?: string;
+    }
+  | {
+      type: 'puzzle_full_sync';
+      sessionSeed: number;
+      puzzles: Record<string, PuzzleRuntimeState>;
+    }
+  | {
+      type: 'player_downed';
+      peerId: string;
+      name: string;
+      floorId: FloorId;
+      x: number;
+      z: number;
+    }
+  | {
+      type: 'player_revive';
+      targetPeerId: string;
+      byName: string;
+      revivesRemaining: number;
+    }
+  | {
+      type: 'coop_victory';
+      byName: string;
+    }
+  | {
+      type: 'coop_gameover';
+      cause: string;
     }
   | {
       type: 'sound_alert';
