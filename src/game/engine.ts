@@ -1709,6 +1709,15 @@ export class HorrorGameEngine {
       casing.userData = { interactType: 'puzzle', id: def.id };
       group.add(casing);
 
+      // Attach PSX alarm/padlock GLB detail if preloaded
+      const panelGlbKey: GlbAssetKey = def.kind === 'keypad' ? 'psx_combo_padlock' : 'psx_alarm_panel';
+      if (this.assetLib.isLoaded(panelGlbKey)) {
+        const inst = this.assetLib.instantiate(panelGlbKey);
+        inst.root.position.set(0, -0.22, -0.1);
+        inst.root.rotation.y = Math.PI;
+        group.add(inst.root);
+      }
+
       const screenMat = new THREE.MeshStandardMaterial({
         color: 0x0b1618,
         emissive: 0x0d3630,
@@ -1789,6 +1798,16 @@ export class HorrorGameEngine {
       ward_locker: 'ward_locker',
       privacy_screen: 'privacy_screen',
       debris_pile: 'debris_pile',
+      // Scope 1: Replace procedural lab, hospital, and utility props with real GLB models
+      cryo_tank: 'psx_specimen_tank',
+      server_rack: 'server_rack',
+      crt_desk: 'psx_microscope_station',
+      chem_shelf: 'lab_cabinet_hazard',
+      operating_table: 'lab_table_island',
+      morgue_rack: 'psx_sample_freezer',
+      generator: 'gas_cylinder_rack',
+      cabinet: 'lab_fume_hood',
+      desk: 'lab_desk',
     };
 
     for (const p of PROPS) {
@@ -2789,29 +2808,6 @@ export class HorrorGameEngine {
         );
         g.add(core, c1, c2, halo);
       } else if (item.kind === 'doctor_key') {
-        glowMat = new THREE.MeshStandardMaterial({
-          color: 0xf2c95e,
-          emissive: 0xb88622,
-          emissiveIntensity: 0.95,
-          metalness: 0.88,
-          roughness: 0.22,
-        });
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.016, 8, 14), glowMat);
-        ring.rotation.x = Math.PI / 2;
-        ring.position.x = -0.09;
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.22, 8), glowMat);
-        shaft.rotation.z = Math.PI / 2;
-        shaft.position.x = 0.05;
-        const bit1 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.015, 0.055), glowMat);
-        bit1.position.set(0.11, 0, 0.03);
-        const bit2 = bit1.clone();
-        bit2.position.x = 0.15;
-        // Red tag ribbon for readability
-        const tag = new THREE.Mesh(
-          new THREE.BoxGeometry(0.11, 0.012, 0.05),
-          new THREE.MeshStandardMaterial({ color: 0xa62620, emissive: 0x4a0e0c, roughness: 0.6 })
-        );
-        tag.position.set(-0.2, 0, 0.02);
         const halo = new THREE.Mesh(
           new THREE.SphereGeometry(0.15, 8, 8),
           new THREE.MeshBasicMaterial({
@@ -2822,7 +2818,35 @@ export class HorrorGameEngine {
             blending: THREE.AdditiveBlending,
           })
         );
-        g.add(ring, shaft, bit1, bit2, tag, halo);
+        if (this.assetLib.isLoaded('psx_key')) {
+          const inst = this.assetLib.instantiate('psx_key');
+          inst.root.rotation.x = Math.PI / 2;
+          g.add(inst.root, halo);
+        } else {
+          glowMat = new THREE.MeshStandardMaterial({
+            color: 0xf2c95e,
+            emissive: 0xb88622,
+            emissiveIntensity: 0.95,
+            metalness: 0.88,
+            roughness: 0.22,
+          });
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.016, 8, 14), glowMat);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.x = -0.09;
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.22, 8), glowMat);
+          shaft.rotation.z = Math.PI / 2;
+          shaft.position.x = 0.05;
+          const bit1 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.015, 0.055), glowMat);
+          bit1.position.set(0.11, 0, 0.03);
+          const bit2 = bit1.clone();
+          bit2.position.x = 0.15;
+          const tag = new THREE.Mesh(
+            new THREE.BoxGeometry(0.11, 0.012, 0.05),
+            new THREE.MeshStandardMaterial({ color: 0xa62620, emissive: 0x4a0e0c, roughness: 0.6 })
+          );
+          tag.position.set(-0.2, 0, 0.02);
+          g.add(ring, shaft, bit1, bit2, tag, halo);
+        }
       } else if (item.kind === 'battery') {
         glowMat = new THREE.MeshStandardMaterial({
           color: 0xe6a835,
@@ -2844,42 +2868,60 @@ export class HorrorGameEngine {
         nub.position.y = 0.09;
         g.add(cyl, darkBand, nub);
       } else if (item.kind === 'bottle') {
-        const glassMat = new THREE.MeshStandardMaterial({
-          color: 0x6ea88c,
-          emissive: 0x163828,
-          emissiveIntensity: 0.45,
-          transparent: true,
-          opacity: 0.82,
-          roughness: 0.15,
-          metalness: 0.1,
-        });
-        glowMat = glassMat;
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.2, 10), glassMat);
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.036, 0.11, 10), glassMat);
-        neck.position.y = 0.14;
-        g.add(body, neck);
+        if (this.assetLib.isLoaded('reagent_bottle_amber')) {
+          const inst = this.assetLib.instantiate('reagent_bottle_amber');
+          inst.root.position.y = -0.08;
+          g.add(inst.root);
+        } else {
+          const glassMat = new THREE.MeshStandardMaterial({
+            color: 0x6ea88c,
+            emissive: 0x163828,
+            emissiveIntensity: 0.45,
+            transparent: true,
+            opacity: 0.82,
+            roughness: 0.15,
+            metalness: 0.1,
+          });
+          glowMat = glassMat;
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.2, 10), glassMat);
+          const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.036, 0.11, 10), glassMat);
+          neck.position.y = 0.14;
+          g.add(body, neck);
+        }
       } else if (item.kind === 'medkit') {
-        const box = new THREE.Mesh(
-          new THREE.BoxGeometry(0.32, 0.12, 0.24),
-          new THREE.MeshStandardMaterial({ color: 0xd4d0c5, emissive: 0x262420, roughness: 0.45 })
-        );
-        const crossMat = new THREE.MeshBasicMaterial({ color: 0xd92b24 });
-        const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.015, 0.04), crossMat);
-        c1.position.y = 0.065;
-        const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, 0.14), crossMat);
-        c2.position.y = 0.065;
-        glowMat = crossMat;
-        g.add(box, c1, c2);
+        if (this.assetLib.isLoaded('first_aid_wall_kit')) {
+          const inst = this.assetLib.instantiate('first_aid_wall_kit');
+          inst.root.rotation.x = -Math.PI / 2;
+          g.add(inst.root);
+        } else {
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.12, 0.24),
+            new THREE.MeshStandardMaterial({ color: 0xd4d0c5, emissive: 0x262420, roughness: 0.45 })
+          );
+          const crossMat = new THREE.MeshBasicMaterial({ color: 0xd92b24 });
+          const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.015, 0.04), crossMat);
+          c1.position.y = 0.065;
+          const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, 0.14), crossMat);
+          c2.position.y = 0.065;
+          glowMat = crossMat;
+          g.add(box, c1, c2);
+        }
       } else if (item.kind === 'note') {
-        glowMat = new THREE.MeshStandardMaterial({
-          map: this.textures.notePaperMap,
-          emissive: 0x3b3525,
-          emissiveIntensity: 0.55,
-          roughness: 0.85,
-        });
-        const paper = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 0.34), glowMat);
-        paper.rotation.y = (Math.random() - 0.5) * 0.55;
-        g.add(paper);
+        if (this.assetLib.isLoaded('clipboard_notes')) {
+          const inst = this.assetLib.instantiate('clipboard_notes');
+          inst.root.rotation.y = (Math.random() - 0.5) * 0.55;
+          g.add(inst.root);
+        } else {
+          glowMat = new THREE.MeshStandardMaterial({
+            map: this.textures.notePaperMap,
+            emissive: 0x3b3525,
+            emissiveIntensity: 0.55,
+            roughness: 0.85,
+          });
+          const paper = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 0.34), glowMat);
+          paper.rotation.y = (Math.random() - 0.5) * 0.55;
+          g.add(paper);
+        }
       }
 
       // Generous invisible hit sphere for effortless crosshair selection
@@ -3479,10 +3521,10 @@ export class HorrorGameEngine {
       this.showToast(res.feedbackText, res.feedbackTone ?? 'neutral', 3.4);
     }
     if (res.mistakeNow) {
-      this.audio.playDoorLockedRattle();
+      this.audio.playPuzzleSfx('error');
       this.screenShake = Math.max(this.screenShake, 0.2);
     } else if (res.solvedNow) {
-      this.audio.playPowerSwitch();
+      this.audio.playPuzzleSfx('solve');
       this.applyPuzzleSolvedReward(res.state);
       if (this.phase === 'puzzle' && this.activePuzzleId === puzzleId) {
         this.activePuzzleId = null;
@@ -3490,7 +3532,7 @@ export class HorrorGameEngine {
         this.requestPointerLock();
       }
     } else if (res.changed && boostedAction.type !== 'timed_hold_step') {
-      this.audio.playPickup('key');
+      this.audio.playPuzzleSfx(boostedAction.type === 'sequence_press' ? 'valve' : 'beep');
     }
 
     if (res.noiseRadius && res.noiseRadius > 0) {
@@ -4682,7 +4724,20 @@ export class HorrorGameEngine {
         if (this.stepDistAccum >= stride) {
           this.stepDistAccum = 0;
           const mode = this.isSprinting ? 'sprint' : effCrouch ? 'crouch' : 'walk';
-          this.audio.playPlayerFootstep(mode);
+          let surface: 'tile' | 'concrete' | 'water' | 'glass' =
+            this.currentFloorId === 'floor1' ? 'concrete' : 'tile';
+          if (WATER_PUDDLES.some((wp) => {
+            const wwp = gridToWorld(wp.gx, wp.gz);
+            return Math.hypot(this.px - wwp.x, this.pz - wwp.z) < wp.radius;
+          })) {
+            surface = 'water';
+          } else if (GLASS_PATCHES.some((gp) => {
+            const gwp = gridToWorld(gp.gx, gp.gz);
+            return Math.hypot(this.px - gwp.x, this.pz - gwp.z) < gp.radius;
+          })) {
+            surface = 'glass';
+          }
+          this.audio.playPlayerFootstep(mode, surface);
           if (mode === 'sprint') {
             this.emitSound({ x: this.px, z: this.pz, radius: 19.5, priority: 5, kind: 'sprint' });
           } else if (mode === 'walk') {
@@ -4712,7 +4767,7 @@ export class HorrorGameEngine {
               const wwp = gridToWorld(wp.gx, wp.gz);
               if (Math.hypot(this.px - wwp.x, this.pz - wwp.z) < wp.radius) {
                 this.glassCrunchCooldown = 1.4;
-                this.audio.playPlayerFootstep('sprint');
+                this.audio.playPlayerFootstep('sprint', 'water');
                 this.emitSound({ x: this.px, z: this.pz, radius: 17, priority: 6, kind: 'sprint' });
                 this.showToast('Cipratan air! Jongkok [C] agar langkahmu senyap.', 'warn', 2.2);
                 targetNoise = 0.85;
