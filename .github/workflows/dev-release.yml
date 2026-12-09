@@ -57,7 +57,7 @@ jobs:
             echo "::error::Secret ANDROID_KEYSTORE_BASE64 belum diset di GitHub Repo Settings -> Secrets -> Actions!"
             exit 1
           fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$GITHUB_WORKSPACE/android/quintilum.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | sed 's/^ANDROID_KEYSTORE_BASE64=//' | tr -d '[:space:]' | base64 -d > "$GITHUB_WORKSPACE/android/quintilum.jks"
           echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/quintilum.jks" >> $GITHUB_ENV
 
       - name: Build Signed Android APK
