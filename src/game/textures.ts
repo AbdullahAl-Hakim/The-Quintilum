@@ -58,6 +58,7 @@ export interface TextureBundle {
   lockerSideMap: THREE.CanvasTexture;
   doorWoodMap: THREE.CanvasTexture;
   doorLockedMap: THREE.CanvasTexture;
+  basementDoorMap: THREE.CanvasTexture;
   exitGateMap: THREE.CanvasTexture;
   metalRustMap: THREE.CanvasTexture;
   fabricDirtyMap: THREE.CanvasTexture;
@@ -77,45 +78,52 @@ export function createTextureBundle(): TextureBundle {
     return t;
   };
 
-  // 1. HOSPITAL WALL (Upper cracked damp plaster + lower dark sage-green clinic tile dado)
-  const [wc, wctx] = makeCanvas(512, 512);
-  const [wb, wbctx] = makeCanvas(512, 512);
-  const [wr, wrctx] = makeCanvas(512, 512);
+  // 1. HOSPITAL WALL (4:1 Seamless 1024x256 panorama — spans 12m continuously without 1.5m duplication!)
+  const W_W = 1024;
+  const W_H = 256;
+  const [wc, wctx] = makeCanvas(W_W, W_H);
+  const [wb, wbctx] = makeCanvas(W_W, W_H);
+  const [wr, wrctx] = makeCanvas(W_W, W_H);
   const wrand = mulberry32(1987);
 
   // Upper plaster
-  const upperGrad = wctx.createLinearGradient(0, 0, 0, 290);
+  const upperGrad = wctx.createLinearGradient(0, 0, 0, 145);
   upperGrad.addColorStop(0, '#4f5246');
   upperGrad.addColorStop(0.35, '#686958');
   upperGrad.addColorStop(0.85, '#595b4c');
   upperGrad.addColorStop(1, '#3e4236');
   wctx.fillStyle = upperGrad;
-  wctx.fillRect(0, 0, 512, 290);
+  wctx.fillRect(0, 0, W_W, 145);
 
   wbctx.fillStyle = '#808080';
-  wbctx.fillRect(0, 0, 512, 512);
+  wbctx.fillRect(0, 0, W_W, W_H);
   wrctx.fillStyle = '#d8d8d8';
-  wrctx.fillRect(0, 0, 512, 290);
+  wrctx.fillRect(0, 0, W_W, 145);
 
-  // Damp blotches & mold on upper wall
-  for (let i = 0; i < 65; i++) {
-    const x = wrand() * 512;
-    const y = wrand() * 285;
-    const r = 18 + wrand() * 68;
-    const g = wctx.createRadialGradient(x, y, 2, x, y, r);
+  // Damp blotches & mold on upper wall (wrap-drawn horizontally for seamless 12m tiling)
+  for (let i = 0; i < 110; i++) {
+    const x = wrand() * W_W;
+    const y = wrand() * 142;
+    const r = 10 + wrand() * 38;
     const dark = wrand() > 0.35;
-    g.addColorStop(0, dark ? `rgba(26, 32, 24, ${0.12 + wrand() * 0.22})` : `rgba(116, 114, 92, ${0.1 + wrand() * 0.14})`);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    wctx.fillStyle = g;
-    wctx.fillRect(x - r, y - r, r * 2, r * 2);
+    const alpha = dark ? 0.12 + wrand() * 0.22 : 0.1 + wrand() * 0.14;
+    for (const ox of [-W_W, 0, W_W]) {
+      const cx = x + ox;
+      if (cx + r < 0 || cx - r > W_W) continue;
+      const g = wctx.createRadialGradient(cx, y, 1, cx, y, r);
+      g.addColorStop(0, dark ? `rgba(26, 32, 24, ${alpha})` : `rgba(116, 114, 92, ${alpha})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      wctx.fillStyle = g;
+      wctx.fillRect(cx - r, y - r, r * 2, r * 2);
+    }
   }
 
-  // Peeling paint patches
-  for (let i = 0; i < 14; i++) {
-    const px = wrand() * 480 + 16;
-    const py = wrand() * 250 + 16;
-    const pw = 14 + wrand() * 48;
-    const ph = 10 + wrand() * 34;
+  // Peeling paint patches spread organically across 12m
+  for (let i = 0; i < 24; i++) {
+    const px = wrand() * (W_W - 40) + 20;
+    const py = wrand() * 120 + 10;
+    const pw = 8 + wrand() * 26;
+    const ph = 6 + wrand() * 18;
     wctx.fillStyle = `rgba(38, 36, 31, ${0.45 + wrand() * 0.3})`;
     wctx.beginPath();
     wctx.moveTo(px, py);
@@ -129,7 +137,7 @@ export function createTextureBundle(): TextureBundle {
     wctx.closePath();
     wctx.fill();
     wctx.strokeStyle = 'rgba(135, 132, 112, 0.35)';
-    wctx.lineWidth = 1.5;
+    wctx.lineWidth = 1;
     wctx.stroke();
 
     wbctx.fillStyle = '#4a4a4a';
@@ -137,12 +145,12 @@ export function createTextureBundle(): TextureBundle {
   }
 
   // Water drip streaks from ceiling
-  for (let i = 0; i < 42; i++) {
-    const sx = wrand() * 512;
-    const sh = 40 + wrand() * 240;
-    const sw = 1.5 + wrand() * 4.5;
+  for (let i = 0; i < 75; i++) {
+    const sx = wrand() * W_W;
+    const sh = 20 + wrand() * 120;
+    const sw = 1 + wrand() * 3;
     const sg = wctx.createLinearGradient(0, 0, 0, sh);
-    sg.addColorStop(0, `rgba(22, 26, 20, ${0.35 + wrand() * 0.35})`);
+    sg.addColorStop(0, `rgba(22, 26, 20, ${0.32 + wrand() * 0.35})`);
     sg.addColorStop(1, 'rgba(22, 26, 20, 0)');
     wctx.fillStyle = sg;
     wctx.fillRect(sx, 0, sw, sh);
@@ -151,18 +159,18 @@ export function createTextureBundle(): TextureBundle {
   // Fine plaster cracks
   wctx.strokeStyle = 'rgba(20, 20, 17, 0.55)';
   wbctx.strokeStyle = '#303030';
-  for (let i = 0; i < 12; i++) {
-    let cx = wrand() * 512;
-    let cy = wrand() * 270;
-    wctx.lineWidth = 0.8 + wrand() * 1.1;
+  for (let i = 0; i < 22; i++) {
+    let cx = wrand() * W_W;
+    let cy = wrand() * 135;
+    wctx.lineWidth = 0.7 + wrand() * 0.9;
     wctx.beginPath();
     wbctx.beginPath();
     wctx.moveTo(cx, cy);
     wbctx.moveTo(cx, cy);
     const steps = 4 + Math.floor(wrand() * 6);
     for (let s = 0; s < steps; s++) {
-      cx += (wrand() - 0.5) * 32;
-      cy += (wrand() - 0.25) * 26;
+      cx += (wrand() - 0.5) * 20;
+      cy += (wrand() - 0.25) * 16;
       wctx.lineTo(cx, cy);
       wbctx.lineTo(cx, cy);
     }
@@ -172,85 +180,86 @@ export function createTextureBundle(): TextureBundle {
 
   // Horizontal wooden/metal trim rail separating dado
   wctx.fillStyle = '#252e2b';
-  wctx.fillRect(0, 286, 512, 18);
+  wctx.fillRect(0, 143, W_W, 9);
   wctx.fillStyle = '#475951';
-  wctx.fillRect(0, 286, 512, 3);
+  wctx.fillRect(0, 143, W_W, 2);
   wctx.fillStyle = '#141917';
-  wctx.fillRect(0, 301, 512, 4);
+  wctx.fillRect(0, 150, W_W, 2);
   wbctx.fillStyle = '#e0e0e0';
-  wbctx.fillRect(0, 286, 512, 16);
+  wbctx.fillRect(0, 143, W_W, 8);
 
-  // Lower hospital sage-teal glazed tiles (glints subtly in flashlight!)
-  const tileW = 64;
-  const tileH = 52;
-  for (let y = 304; y < 512; y += tileH) {
-    for (let x = 0; x < 512; x += tileW) {
+  // Lower hospital sage-teal glazed tiles (32 cols x 4 rows across 12m!)
+  const tileW = 32;
+  const tileH = 26;
+  for (let y = 152; y < W_H; y += tileH) {
+    for (let x = 0; x < W_W; x += tileW) {
       const shade = (wrand() - 0.5) * 14;
       const missing = wrand() < 0.045;
       if (missing) {
         wctx.fillStyle = '#262420';
-        wctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+        wctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
         wbctx.fillStyle = '#363636';
-        wbctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+        wbctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
         wrctx.fillStyle = '#e8e8e8';
-        wrctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+        wrctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
       } else {
         const r = Math.max(0, Math.min(255, 42 + shade));
         const g = Math.max(0, Math.min(255, 67 + shade));
         const b = Math.max(0, Math.min(255, 59 + shade));
         wctx.fillStyle = `rgb(${r},${g},${b})`;
-        wctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
-        // Subtle tile sheen variation
+        wctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
         wctx.fillStyle = 'rgba(130, 165, 150, 0.06)';
-        wctx.fillRect(x + 3, y + 3, tileW - 6, 8);
+        wctx.fillRect(x + 2, y + 2, tileW - 4, 4);
         wbctx.fillStyle = '#b4b4b4';
-        wbctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
-        wrctx.fillStyle = `rgb(${110 + Math.floor(wrand() * 45)},${110 + Math.floor(wrand() * 45)},${110 + Math.floor(wrand() * 45)})`;
-        wrctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
+        wbctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
+        const rv = 110 + Math.floor(wrand() * 45);
+        wrctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        wrctx.fillRect(x + 1, y + 1, tileW - 2, tileH - 2);
       }
-      // Grout lines
       wctx.strokeStyle = '#18201d';
-      wctx.lineWidth = 3;
+      wctx.lineWidth = 1.8;
       wctx.strokeRect(x, y, tileW, tileH);
       wbctx.strokeStyle = '#383838';
-      wbctx.lineWidth = 3;
+      wbctx.lineWidth = 1.8;
       wbctx.strokeRect(x, y, tileW, tileH);
     }
   }
 
   // Floor baseboard & bottom dirt shadow
-  const botGrad = wctx.createLinearGradient(0, 410, 0, 512);
+  const botGrad = wctx.createLinearGradient(0, 205, 0, W_H);
   botGrad.addColorStop(0, 'rgba(10,12,10,0)');
   botGrad.addColorStop(0.75, 'rgba(10,12,10,0.45)');
   botGrad.addColorStop(1, 'rgba(6,8,7,0.82)');
   wctx.fillStyle = botGrad;
-  wctx.fillRect(0, 410, 512, 102);
+  wctx.fillRect(0, 205, W_W, 51);
 
   // Subtle noise speckles across wall
-  for (let i = 0; i < 4000; i++) {
-    const x = wrand() * 512;
-    const y = wrand() * 512;
+  for (let i = 0; i < 4500; i++) {
+    const x = wrand() * W_W;
+    const y = wrand() * W_H;
     wctx.fillStyle = wrand() > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(200,200,180,0.04)';
     wctx.fillRect(x, y, 2, 2);
   }
 
   const wallMap = track(configureTexture(wc, 1, 1, true));
+  wallMap.anisotropy = 2;
   const wallBump = track(configureTexture(wb, 1, 1, false));
   const wallRough = track(configureTexture(wr, 1, 1, false));
 
-  // 2. CHECKERED STAINED CLINIC FLOOR TILES
-  const [fc, fctx] = makeCanvas(512, 512);
-  const [fb, fbctx] = makeCanvas(512, 512);
-  const [fr, frctx] = makeCanvas(512, 512);
+  // 2. CHECKERED STAINED CLINIC FLOOR TILES (1024x1024 seamless — spans 12m x 12m continuously!)
+  const F_SZ = 1024;
+  const [fc, fctx] = makeCanvas(F_SZ, F_SZ);
+  const [fb, fbctx] = makeCanvas(F_SZ, F_SZ);
+  const [fr, frctx] = makeCanvas(F_SZ, F_SZ);
   const frand = mulberry32(4049);
 
-  const fTile = 64;
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
+  const fTile = 32; // 32x32 sub-tiles across 12m x 12m (0.375m per tile, low-res & natural)
+  for (let row = 0; row < F_SZ / fTile; row++) {
+    for (let col = 0; col < F_SZ / fTile; col++) {
       const x = col * fTile;
       const y = row * fTile;
       const isLight = (row + col) % 2 === 0;
-      const v = (frand() - 0.5) * 14;
+      const v = (frand() - 0.5) * 16;
       if (isLight) {
         fctx.fillStyle = `rgb(${84 + v}, ${83 + v}, ${74 + v})`;
       } else {
@@ -259,58 +268,65 @@ export function createTextureBundle(): TextureBundle {
       fctx.fillRect(x, y, fTile, fTile);
 
       // Subtle marble vein / dirt streak
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 3; k++) {
         fctx.fillStyle = isLight ? 'rgba(30,30,25,0.08)' : 'rgba(95,105,98,0.06)';
-        fctx.fillRect(x + frand() * fTile, y + frand() * fTile, 8 + frand() * 18, 2 + frand() * 6);
+        fctx.fillRect(x + frand() * fTile, y + frand() * fTile, 5 + frand() * 12, 1.5 + frand() * 4);
       }
 
       // Cracked corner occasionally
-      if (frand() < 0.14) {
-        fctx.strokeStyle = 'rgba(12,14,12,0.65)';
-        fctx.lineWidth = 1.2;
+      if (frand() < 0.09) {
+        fctx.strokeStyle = 'rgba(12,14,12,0.62)';
+        fctx.lineWidth = 1;
         fctx.beginPath();
         fctx.moveTo(x + frand() * fTile, y);
-        fctx.lineTo(x + fTile * 0.5 + (frand() - 0.5) * 20, y + fTile * 0.5);
+        fctx.lineTo(x + fTile * 0.5 + (frand() - 0.5) * 12, y + fTile * 0.5);
         fctx.lineTo(x + frand() * fTile, y + fTile);
         fctx.stroke();
       }
 
       // Grout
       fctx.strokeStyle = '#181a18';
-      fctx.lineWidth = 2.5;
+      fctx.lineWidth = 1.6;
       fctx.strokeRect(x, y, fTile, fTile);
 
       fbctx.fillStyle = '#a8a8a8';
-      fbctx.fillRect(x + 2, y + 2, fTile - 4, fTile - 4);
+      fbctx.fillRect(x + 1, y + 1, fTile - 2, fTile - 2);
       fbctx.strokeStyle = '#2e2e2e';
-      fbctx.lineWidth = 3;
+      fbctx.lineWidth = 2;
       fbctx.strokeRect(x, y, fTile, fTile);
 
-      // Damp patches give wet specular highlight under flashlight!
       const roughVal = Math.floor(85 + frand() * 115);
       frctx.fillStyle = `rgb(${roughVal},${roughVal},${roughVal})`;
       frctx.fillRect(x, y, fTile, fTile);
     }
   }
 
-  // Grime puddles & tire scuffs
-  for (let i = 0; i < 24; i++) {
-    const px = frand() * 512;
-    const py = frand() * 512;
-    const pr = 18 + frand() * 64;
-    const pg = fctx.createRadialGradient(px, py, 2, px, py, pr);
-    pg.addColorStop(0, `rgba(18, 17, 14, ${0.14 + frand() * 0.24})`);
-    pg.addColorStop(1, 'rgba(0,0,0,0)');
-    fctx.fillStyle = pg;
-    fctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+  // Grime puddles & tire scuffs (wrap-drawn in X & Y for seamless 12m x 12m tiling!)
+  for (let i = 0; i < 65; i++) {
+    const px = frand() * F_SZ;
+    const py = frand() * F_SZ;
+    const pr = 22 + frand() * 90;
+    const alpha = 0.14 + frand() * 0.24;
+    const wet = frand() < 0.35;
+    for (const ox of [-F_SZ, 0, F_SZ]) {
+      for (const oy of [-F_SZ, 0, F_SZ]) {
+        const cx = px + ox;
+        const cy = py + oy;
+        if (cx + pr < 0 || cx - pr > F_SZ || cy + pr < 0 || cy - pr > F_SZ) continue;
+        const pg = fctx.createRadialGradient(cx, cy, 2, cx, cy, pr);
+        pg.addColorStop(0, `rgba(18, 17, 14, ${alpha})`);
+        pg.addColorStop(1, 'rgba(0,0,0,0)');
+        fctx.fillStyle = pg;
+        fctx.fillRect(cx - pr, cy - pr, pr * 2, pr * 2);
 
-    // Wet sheen on some puddles
-    if (frand() < 0.35) {
-      const rg = frctx.createRadialGradient(px, py, 2, px, py, pr * 0.8);
-      rg.addColorStop(0, 'rgba(35,35,35,0.85)');
-      rg.addColorStop(1, 'rgba(150,150,150,0)');
-      frctx.fillStyle = rg;
-      frctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+        if (wet) {
+          const rg = frctx.createRadialGradient(cx, cy, 2, cx, cy, pr * 0.8);
+          rg.addColorStop(0, 'rgba(35,35,35,0.85)');
+          rg.addColorStop(1, 'rgba(150,150,150,0)');
+          frctx.fillStyle = rg;
+          frctx.fillRect(cx - pr, cy - pr, pr * 2, pr * 2);
+        }
+      }
     }
   }
 
@@ -318,56 +334,54 @@ export function createTextureBundle(): TextureBundle {
   const floorBump = track(configureTexture(fb, 1, 1, false));
   const floorRough = track(configureTexture(fr, 1, 1, false));
 
-  // 3. WATER-STAINED ACOUSTIC CEILING
-  const [cc, cctx] = makeCanvas(512, 512);
-  const [cb, cbctx] = makeCanvas(512, 512);
+  // 3. WATER-STAINED ACOUSTIC CEILING (1024x1024 seamless — spans 12m x 12m continuously!)
+  const C_SZ = 1024;
+  const [cc, cctx] = makeCanvas(C_SZ, C_SZ);
+  const [cb, cbctx] = makeCanvas(C_SZ, C_SZ);
   const crand = mulberry32(7731);
 
   cctx.fillStyle = '#333630';
-  cctx.fillRect(0, 0, 512, 512);
+  cctx.fillRect(0, 0, C_SZ, C_SZ);
   cbctx.fillStyle = '#909090';
-  cbctx.fillRect(0, 0, 512, 512);
+  cbctx.fillRect(0, 0, C_SZ, C_SZ);
 
-  for (let y = 0; y < 512; y += 128) {
-    for (let x = 0; x < 512; x += 128) {
-      const s = (crand() - 0.5) * 10;
-      const missingPanel = crand() < 0.08;
+  const cPanel = 64; // 16x16 acoustic panels across 12m x 12m
+  for (let y = 0; y < C_SZ; y += cPanel) {
+    for (let x = 0; x < C_SZ; x += cPanel) {
+      const s = (crand() - 0.5) * 12;
+      const missingPanel = crand() < 0.06;
       if (missingPanel) {
         cctx.fillStyle = '#111312';
-        cctx.fillRect(x + 4, y + 4, 120, 120);
-        // Dark pipe visible inside
+        cctx.fillRect(x + 2, y + 2, cPanel - 4, cPanel - 4);
         cctx.fillStyle = '#242926';
-        cctx.fillRect(x + 4, y + 46, 120, 14);
+        cctx.fillRect(x + 2, y + 24, cPanel - 4, 8);
         cbctx.fillStyle = '#202020';
-        cbctx.fillRect(x + 4, y + 4, 120, 120);
+        cbctx.fillRect(x + 2, y + 2, cPanel - 4, cPanel - 4);
       } else {
         cctx.fillStyle = `rgb(${54 + s}, ${56 + s}, ${49 + s})`;
-        cctx.fillRect(x + 4, y + 4, 120, 120);
-        // Acoustic pinholes
+        cctx.fillRect(x + 2, y + 2, cPanel - 4, cPanel - 4);
         cctx.fillStyle = 'rgba(14,16,14,0.28)';
-        for (let p = 0; p < 60; p++) {
-          cctx.fillRect(x + 8 + crand() * 112, y + 8 + crand() * 112, 2, 2);
+        for (let p = 0; p < 24; p++) {
+          cctx.fillRect(x + 4 + crand() * (cPanel - 8), y + 4 + crand() * (cPanel - 8), 1.5, 1.5);
         }
-        // Water damage ring
-        if (crand() < 0.45) {
-          const rx = x + 30 + crand() * 68;
-          const ry = y + 30 + crand() * 68;
-          const rr = 18 + crand() * 38;
+        if (crand() < 0.38) {
+          const rx = x + 14 + crand() * 36;
+          const ry = y + 14 + crand() * 36;
+          const rr = 10 + crand() * 24;
           const wg = cctx.createRadialGradient(rx, ry, rr * 0.2, rx, ry, rr);
           wg.addColorStop(0, 'rgba(34, 28, 18, 0.25)');
           wg.addColorStop(0.8, 'rgba(46, 36, 22, 0.42)');
           wg.addColorStop(1, 'rgba(0,0,0,0)');
           cctx.fillStyle = wg;
-          cctx.fillRect(x + 4, y + 4, 120, 120);
+          cctx.fillRect(x + 2, y + 2, cPanel - 4, cPanel - 4);
         }
       }
-      // Grid rail
       cctx.strokeStyle = '#1d201d';
-      cctx.lineWidth = 6;
-      cctx.strokeRect(x, y, 128, 128);
+      cctx.lineWidth = 3.5;
+      cctx.strokeRect(x, y, cPanel, cPanel);
       cbctx.strokeStyle = '#d0d0d0';
-      cbctx.lineWidth = 5;
-      cbctx.strokeRect(x, y, 128, 128);
+      cbctx.lineWidth = 3;
+      cbctx.strokeRect(x, y, cPanel, cPanel);
     }
   }
   const ceilingMap = track(configureTexture(cc, 1, 1, true));
@@ -509,6 +523,119 @@ export function createTextureBundle(): TextureBundle {
 
   const doorWoodMap = makeDoor('#3e453f', '#28302a', false);
   const doorLockedMap = makeDoor('#4a3730', '#692a22', true);
+
+  // 5b. BASEMENT INDUSTRIAL RUSTED STEEL BUNKER DOOR (256x512 — low-res gritty industrial steel!)
+  const [bdc, bdctx] = makeCanvas(256, 512);
+  const bdr = mulberry32(7109);
+  const bdGrad = bdctx.createLinearGradient(0, 0, 0, 512);
+  bdGrad.addColorStop(0, '#272b2a');
+  bdGrad.addColorStop(0.45, '#333836');
+  bdGrad.addColorStop(0.85, '#252927');
+  bdGrad.addColorStop(1, '#1a1d1c');
+  bdctx.fillStyle = bdGrad;
+  bdctx.fillRect(0, 0, 256, 512);
+
+  // Heavy welded steel perimeter frame
+  bdctx.strokeStyle = '#141716';
+  bdctx.lineWidth = 14;
+  bdctx.strokeRect(7, 7, 242, 498);
+  bdctx.strokeStyle = '#474f4c';
+  bdctx.lineWidth = 2;
+  bdctx.strokeRect(15, 15, 226, 482);
+
+  // Rivets along outer steel frame
+  for (let ry = 28; ry <= 484; ry += 42) {
+    for (const rx of [22, 234]) {
+      bdctx.fillStyle = '#121514';
+      bdctx.beginPath();
+      bdctx.arc(rx, ry, 4, 0, Math.PI * 2);
+      bdctx.fill();
+      bdctx.fillStyle = '#5a615d';
+      bdctx.beginPath();
+      bdctx.arc(rx - 1, ry - 1, 2, 0, Math.PI * 2);
+      bdctx.fill();
+    }
+  }
+
+  // Recessed upper & lower reinforced steel panels
+  bdctx.strokeStyle = '#1a1e1d';
+  bdctx.lineWidth = 5;
+  bdctx.strokeRect(34, 38, 188, 196);
+  bdctx.strokeRect(34, 272, 188, 184);
+  bdctx.strokeStyle = 'rgba(130, 145, 138, 0.14)';
+  bdctx.lineWidth = 2;
+  bdctx.strokeRect(38, 42, 180, 188);
+  bdctx.strokeRect(38, 276, 180, 176);
+
+  // Small heavy barred industrial vent / peephole grille
+  bdctx.fillStyle = '#0c0f0e';
+  bdctx.fillRect(58, 74, 140, 68);
+  for (let vy = 84; vy <= 134; vy += 12) {
+    bdctx.fillStyle = '#2d3331';
+    bdctx.fillRect(62, vy, 132, 5);
+    bdctx.fillStyle = '#4a524f';
+    bdctx.fillRect(62, vy, 132, 1.5);
+  }
+  bdctx.strokeStyle = '#3a413e';
+  bdctx.lineWidth = 5;
+  bdctx.strokeRect(58, 74, 140, 68);
+
+  // Subtle faded industrial stencil
+  bdctx.fillStyle = 'rgba(182, 165, 118, 0.42)';
+  bdctx.font = 'bold 18px "IBM Plex Mono", monospace';
+  bdctx.textAlign = 'center';
+  bdctx.fillText('UTILITAS B1', 128, 176);
+  bdctx.fillStyle = 'rgba(165, 128, 52, 0.35)';
+  bdctx.fillRect(46, 192, 164, 6);
+
+  // Faded weathered hazard scuff band near kick plate
+  bdctx.save();
+  bdctx.beginPath();
+  bdctx.rect(36, 426, 184, 22);
+  bdctx.clip();
+  bdctx.fillStyle = 'rgba(128, 96, 26, 0.42)';
+  bdctx.fillRect(36, 426, 184, 22);
+  bdctx.fillStyle = 'rgba(15, 17, 16, 0.72)';
+  for (let x = 10; x < 240; x += 28) {
+    bdctx.beginPath();
+    bdctx.moveTo(x, 448);
+    bdctx.lineTo(x + 14, 448);
+    bdctx.lineTo(x + 26, 426);
+    bdctx.lineTo(x + 12, 426);
+    bdctx.closePath();
+    bdctx.fill();
+  }
+  bdctx.restore();
+
+  // Heavy rust blotches & oil drips
+  for (let i = 0; i < 65; i++) {
+    const rx = bdr() * 256;
+    const ry = bdr() * 512;
+    const rr = 8 + bdr() * 34;
+    const rg = bdctx.createRadialGradient(rx, ry, 1, rx, ry, rr);
+    rg.addColorStop(
+      0,
+      bdr() > 0.35
+        ? `rgba(88, 42, 18, ${0.18 + bdr() * 0.32})`
+        : `rgba(12, 16, 14, ${0.24 + bdr() * 0.28})`
+    );
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    bdctx.fillStyle = rg;
+    bdctx.fillRect(rx - rr, ry - rr, rr * 2, rr * 2);
+  }
+
+  // Heavy industrial steel lever handle & lock plate
+  bdctx.fillStyle = '#181c1b';
+  bdctx.fillRect(194, 236, 30, 74);
+  bdctx.fillStyle = '#757d7a';
+  bdctx.fillRect(184, 266, 36, 12);
+  bdctx.fillStyle = '#4f5754';
+  bdctx.beginPath();
+  bdctx.arc(209, 272, 10, 0, Math.PI * 2);
+  bdctx.fill();
+
+  const basementDoorMap = track(configureTexture(bdc, 1, 1, true));
+  basementDoorMap.anisotropy = 2;
 
   // 6. HEAVY EXIT SECURITY GATE
   const [ec, ectx] = makeCanvas(512, 512);
@@ -720,180 +847,209 @@ export function createTextureBundle(): TextureBundle {
   // 15. BASEMENT UTILITY & SEWER TEXTURES (Raw damp concrete, moss, water seepage & faded yellow-black hazard stripe!)
   const bsmRand = mulberry32(4091);
 
-  // 15a. Basement Wall (512x512)
-  const [bwc, bwctx] = makeCanvas(512, 512);
-  const [bwb, bwbctx] = makeCanvas(512, 512);
-  const [bwr, bwrctx] = makeCanvas(512, 512);
+  // 15a. Basement Decayed Concrete Wall (Low-res 1024x256 4:1 continuous seamless panorama)
+  const BW_W = 1024;
+  const BW_H = 256;
+  const [bwc, bwctx] = makeCanvas(BW_W, BW_H);
+  const [bwb, bwbctx] = makeCanvas(BW_W, BW_H);
+  const [bwr, bwrctx] = makeCanvas(BW_W, BW_H);
 
-  const bwGrad = bwctx.createLinearGradient(0, 0, 0, 512);
-  bwGrad.addColorStop(0, '#5a625e');
-  bwGrad.addColorStop(0.45, '#727a74');
-  bwGrad.addColorStop(0.82, '#5c645e');
-  bwGrad.addColorStop(1, '#414844');
+  // Immediate dark concrete fallback before image finishes loading
+  const bwGrad = bwctx.createLinearGradient(0, 0, 0, BW_H);
+  bwGrad.addColorStop(0, '#2a2d29');
+  bwGrad.addColorStop(0.45, '#3b3f3a');
+  bwGrad.addColorStop(1, '#1d201d');
   bwctx.fillStyle = bwGrad;
-  bwctx.fillRect(0, 0, 512, 512);
+  bwctx.fillRect(0, 0, BW_W, BW_H);
 
   bwbctx.fillStyle = '#808080';
-  bwbctx.fillRect(0, 0, 512, 512);
-  bwrctx.fillStyle = '#dcdcdc';
-  bwrctx.fillRect(0, 0, 512, 512);
-
-  // Concrete formwork panel joints & tie-rod holes
-  bwctx.strokeStyle = 'rgba(14, 16, 15, 0.55)';
-  bwctx.lineWidth = 3;
-  bwbctx.strokeStyle = '#303030';
-  bwbctx.lineWidth = 4;
-  for (let y = 128; y < 512; y += 128) {
-    bwctx.beginPath(); bwctx.moveTo(0, y); bwctx.lineTo(512, y); bwctx.stroke();
-    bwbctx.beginPath(); bwbctx.moveTo(0, y); bwbctx.lineTo(512, y); bwbctx.stroke();
-  }
-  for (let x = 256; x < 512; x += 256) {
-    bwctx.beginPath(); bwctx.moveTo(x, 0); bwctx.lineTo(x, 512); bwctx.stroke();
-    bwbctx.beginPath(); bwbctx.moveTo(x, 0); bwbctx.lineTo(x, 512); bwbctx.stroke();
-  }
-
-  // Concrete aggregate grain + damp moss & rust blotches
-  for (let i = 0; i < 110; i++) {
-    const x = bsmRand() * 512;
-    const y = bsmRand() * 512;
-    const r = 10 + bsmRand() * 54;
-    const g = bwctx.createRadialGradient(x, y, 2, x, y, r);
-    const kind = bsmRand();
-    if (kind < 0.45) {
-      g.addColorStop(0, `rgba(18, 28, 20, ${0.18 + bsmRand() * 0.25})`); // dark moss/damp
-    } else if (kind < 0.75) {
-      g.addColorStop(0, `rgba(74, 46, 26, ${0.12 + bsmRand() * 0.18})`); // rust stain
-    } else {
-      g.addColorStop(0, `rgba(82, 86, 80, ${0.08 + bsmRand() * 0.12})`); // pale concrete
-    }
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    bwctx.fillStyle = g;
-    bwctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-
-  // Vertical water seepage streaks from ceiling pipes (wet glossy roughness!)
-  for (let i = 0; i < 28; i++) {
-    const sx = bsmRand() * 512;
-    const sw = 4 + bsmRand() * 14;
-    const sh = 140 + bsmRand() * 340;
-    const sg = bwctx.createLinearGradient(sx, 0, sx, sh);
-    sg.addColorStop(0, 'rgba(12, 16, 14, 0.52)');
-    sg.addColorStop(1, 'rgba(12, 16, 14, 0)');
-    bwctx.fillStyle = sg;
-    bwctx.fillRect(sx, 0, sw, sh);
-    bwrctx.fillStyle = 'rgba(70, 70, 70, 0.55)';
-    bwrctx.fillRect(sx, 0, sw, sh * 0.85);
-  }
-
-  // Faded industrial yellow-black hazard stripe near bottom (y = 432..468)
-  bwctx.save();
-  bwctx.beginPath();
-  bwctx.rect(0, 434, 512, 34);
-  bwctx.clip();
-  bwctx.fillStyle = 'rgba(204, 158, 38, 0.82)';
-  bwctx.fillRect(0, 434, 512, 34);
-  bwctx.fillStyle = 'rgba(24, 26, 24, 0.85)';
-  for (let x = -64; x < 576; x += 48) {
-    bwctx.beginPath();
-    bwctx.moveTo(x, 468);
-    bwctx.lineTo(x + 22, 468);
-    bwctx.lineTo(x + 42, 434);
-    bwctx.lineTo(x + 20, 434);
-    bwctx.closePath();
-    bwctx.fill();
-  }
-  bwctx.restore();
+  bwbctx.fillRect(0, 0, BW_W, BW_H);
+  bwrctx.fillStyle = '#e6e6e6';
+  bwrctx.fillRect(0, 0, BW_W, BW_H);
 
   const basementWallMap = track(configureTexture(bwc, 1, 1, true));
+  basementWallMap.anisotropy = 2;
   const basementWallBump = track(configureTexture(bwb, 1, 1, false));
   const basementWallRough = track(configureTexture(bwr, 1, 1, false));
 
-  // 15b. Basement Wet Concrete Floor with Drain Grate (512x512)
-  const [bfc, bfctx] = makeCanvas(512, 512);
-  const [bfb, bfbctx] = makeCanvas(512, 512);
-  const [bfr, bfrctx] = makeCanvas(512, 512);
+  // Track clones (e.g. stairwell walls) so they also refresh once the texture image loads
+  const basementWallClones: THREE.CanvasTexture[] = [];
+  const origBasementClone = basementWallMap.clone.bind(basementWallMap);
+  basementWallMap.clone = (() => {
+    const cloned = origBasementClone() as THREE.CanvasTexture;
+    basementWallClones.push(cloned);
+    return cloned;
+  }) as typeof basementWallMap.clone;
 
-  bfctx.fillStyle = '#565e5a';
-  bfctx.fillRect(0, 0, 512, 512);
+  const bwImg = new Image();
+  bwImg.crossOrigin = 'anonymous';
+  bwImg.onload = () => {
+    bwctx.clearRect(0, 0, BW_W, BW_H);
+    bwctx.drawImage(bwImg, 0, 0, BW_W, BW_H);
+
+    // Derive matching low-res bump & roughness maps from the concrete luminance
+    const srcData = bwctx.getImageData(0, 0, BW_W, BW_H).data;
+    const bumpImg = bwbctx.createImageData(BW_W, BW_H);
+    const roughImg = bwrctx.createImageData(BW_W, BW_H);
+    const bd = bumpImg.data;
+    const rd = roughImg.data;
+
+    for (let i = 0; i < srcData.length; i += 4) {
+      const lum = srcData[i] * 0.299 + srcData[i + 1] * 0.587 + srcData[i + 2] * 0.114;
+      // Subtle concrete relief for bump
+      const bumpVal = Math.max(0, Math.min(255, Math.round(128 + (lum - 76) * 1.45)));
+      bd[i] = bumpVal;
+      bd[i + 1] = bumpVal;
+      bd[i + 2] = bumpVal;
+      bd[i + 3] = 255;
+
+      // Darker damp seepage streaks are slightly glossier; dry concrete stays matte
+      const roughVal = Math.max(150, Math.min(248, Math.round(175 + lum * 0.65)));
+      rd[i] = roughVal;
+      rd[i + 1] = roughVal;
+      rd[i + 2] = roughVal;
+      rd[i + 3] = 255;
+    }
+
+    bwbctx.putImageData(bumpImg, 0, 0);
+    bwrctx.putImageData(roughImg, 0, 0);
+
+    basementWallMap.needsUpdate = true;
+    basementWallBump.needsUpdate = true;
+    basementWallRough.needsUpdate = true;
+    for (const c of basementWallClones) {
+      c.needsUpdate = true;
+    }
+  };
+  bwImg.src = './textures/basement_wall.jpg';
+
+  // 15b. Basement Rough Cracked Muddy Concrete Floor (1024x1024 seamless — spans 12m x 12m continuously!)
+  const BF_SZ = 1024;
+  const [bfc, bfctx] = makeCanvas(BF_SZ, BF_SZ);
+  const [bfb, bfbctx] = makeCanvas(BF_SZ, BF_SZ);
+  const [bfr, bfrctx] = makeCanvas(BF_SZ, BF_SZ);
+
+  bfctx.fillStyle = '#2d312d';
+  bfctx.fillRect(0, 0, BF_SZ, BF_SZ);
   bfbctx.fillStyle = '#808080';
-  bfbctx.fillRect(0, 0, 512, 512);
-  bfrctx.fillStyle = '#b0b0b0';
-  bfrctx.fillRect(0, 0, 512, 512);
+  bfbctx.fillRect(0, 0, BF_SZ, BF_SZ);
+  bfrctx.fillStyle = '#c8c8c8';
+  bfrctx.fillRect(0, 0, BF_SZ, BF_SZ);
 
-  // Concrete slab expansion seams
-  bfctx.strokeStyle = 'rgba(12, 14, 13, 0.75)';
-  bfctx.lineWidth = 4;
-  bfbctx.strokeStyle = '#242424';
-  bfbctx.lineWidth = 5;
-  bfctx.strokeRect(2, 2, 508, 508);
-  bfbctx.strokeRect(2, 2, 508, 508);
-  bfctx.beginPath();
-  bfctx.moveTo(256, 0); bfctx.lineTo(256, 512);
-  bfctx.moveTo(0, 256); bfctx.lineTo(512, 256);
-  bfctx.stroke();
+  // Subtle large concrete slab expansion joints (4x4 slabs across 12m x 12m = 3m concrete pours)
+  bfctx.strokeStyle = 'rgba(12, 14, 12, 0.45)';
+  bfctx.lineWidth = 2;
+  bfbctx.strokeStyle = '#383838';
+  bfbctx.lineWidth = 3;
+  for (let p = 0; p < BF_SZ; p += 256) {
+    bfctx.beginPath();
+    bfctx.moveTo(p, 0);
+    bfctx.lineTo(p, BF_SZ);
+    bfctx.moveTo(0, p);
+    bfctx.lineTo(BF_SZ, p);
+    bfctx.stroke();
+    bfbctx.beginPath();
+    bfbctx.moveTo(p, 0);
+    bfbctx.lineTo(p, BF_SZ);
+    bfbctx.moveTo(0, p);
+    bfbctx.lineTo(BF_SZ, p);
+    bfbctx.stroke();
+  }
 
-  // Damp glossy patches & grit on floor
-  for (let i = 0; i < 90; i++) {
-    const x = bsmRand() * 512;
-    const y = bsmRand() * 512;
-    const r = 14 + bsmRand() * 56;
-    const wet = bsmRand() > 0.55;
-    const g = bfctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, wet ? 'rgba(14, 22, 22, 0.34)' : 'rgba(62, 65, 60, 0.16)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    bfctx.fillStyle = g;
-    bfctx.fillRect(x - r, y - r, r * 2, r * 2);
-    if (wet) {
-      bfrctx.fillStyle = 'rgba(42, 42, 42, 0.5)';
-      bfrctx.beginPath();
-      bfrctx.arc(x, y, r * 0.7, 0, Math.PI * 2);
-      bfrctx.fill();
+  // Coarse gravel & grime speckle
+  for (let i = 0; i < 4200; i++) {
+    const x = bsmRand() * BF_SZ;
+    const y = bsmRand() * BF_SZ;
+    const sz = 1.5 + bsmRand() * 3.5;
+    bfctx.fillStyle = bsmRand() > 0.45 ? 'rgba(10, 12, 10, 0.4)' : 'rgba(72, 74, 66, 0.24)';
+    bfctx.fillRect(x, y, sz, sz);
+    bfbctx.fillStyle = bsmRand() > 0.5 ? '#555555' : '#aaaaaa';
+    bfbctx.fillRect(x, y, sz, sz);
+  }
+
+  // Cracked damp oil & muddy puddles (wrap-drawn in X & Y for seamless 12m x 12m tiling!)
+  for (let i = 0; i < 160; i++) {
+    const x = bsmRand() * BF_SZ;
+    const y = bsmRand() * BF_SZ;
+    const r = 24 + bsmRand() * 96;
+    const wet = bsmRand() > 0.48;
+    for (const ox of [-BF_SZ, 0, BF_SZ]) {
+      for (const oy of [-BF_SZ, 0, BF_SZ]) {
+        const cx = x + ox;
+        const cy = y + oy;
+        if (cx + r < 0 || cx - r > BF_SZ || cy + r < 0 || cy - r > BF_SZ) continue;
+        const g = bfctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+        g.addColorStop(0, wet ? 'rgba(9, 14, 14, 0.46)' : 'rgba(54, 46, 34, 0.25)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        bfctx.fillStyle = g;
+        bfctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        if (wet) {
+          bfrctx.fillStyle = 'rgba(38, 38, 38, 0.58)';
+          bfrctx.beginPath();
+          bfrctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+          bfrctx.fill();
+        }
+      }
     }
   }
 
-  // Subtle rusted sewer drainage strip in corner of slab
-  bfctx.fillStyle = '#181b1a';
-  bfctx.fillRect(204, 204, 104, 104);
-  bfctx.strokeStyle = '#4c3e2e';
-  bfctx.lineWidth = 5;
-  bfctx.strokeRect(204, 204, 104, 104);
-  for (let gx = 216; gx <= 296; gx += 16) {
-    bfctx.fillStyle = '#3a342c';
-    bfctx.fillRect(gx, 208, 6, 96);
-    bfbctx.fillStyle = '#c0c0c0';
-    bfbctx.fillRect(gx, 208, 6, 96);
+  // Organic floor cracks scattered across 12m x 12m
+  bfctx.strokeStyle = 'rgba(8, 10, 9, 0.72)';
+  bfctx.lineWidth = 2;
+  for (let c = 0; c < 28; c++) {
+    let cx = bsmRand() * BF_SZ;
+    let cy = bsmRand() * BF_SZ;
+    bfctx.beginPath();
+    bfctx.moveTo(cx, cy);
+    for (let s = 0; s < 6; s++) {
+      cx += (bsmRand() - 0.5) * 72;
+      cy += (bsmRand() - 0.5) * 72;
+      bfctx.lineTo(cx, cy);
+    }
+    bfctx.stroke();
   }
 
   const basementFloorMap = track(configureTexture(bfc, 1, 1, true));
   const basementFloorBump = track(configureTexture(bfb, 1, 1, false));
   const basementFloorRough = track(configureTexture(bfr, 1, 1, false));
 
-  // 15c. Basement Industrial Concrete Ceiling (512x512)
-  const [bcc, bcctx] = makeCanvas(512, 512);
-  const [bcb, bcbctx] = makeCanvas(512, 512);
-  bcctx.fillStyle = '#4c5450';
-  bcctx.fillRect(0, 0, 512, 512);
+  // 15c. Basement Dark Grimy Concrete Ceiling (1024x1024 seamless — spans 12m x 12m continuously!)
+  const BC_SZ = 1024;
+  const [bcc, bcctx] = makeCanvas(BC_SZ, BC_SZ);
+  const [bcb, bcbctx] = makeCanvas(BC_SZ, BC_SZ);
+  bcctx.fillStyle = '#242825';
+  bcctx.fillRect(0, 0, BC_SZ, BC_SZ);
   bcbctx.fillStyle = '#808080';
-  bcbctx.fillRect(0, 0, 512, 512);
+  bcbctx.fillRect(0, 0, BC_SZ, BC_SZ);
 
-  // Heavy steel beam ribbing across ceiling
-  bcctx.fillStyle = '#333a37';
-  bcctx.fillRect(0, 0, 512, 28);
-  bcctx.fillRect(0, 242, 512, 28);
-  bcctx.fillRect(0, 0, 22, 512);
+  // Corroded steel beam ribbing & concrete slab seams across 12m x 12m
+  bcctx.fillStyle = '#181c1a';
   bcbctx.fillStyle = '#c8c8c8';
-  bcbctx.fillRect(0, 0, 512, 28);
-  bcbctx.fillRect(0, 242, 512, 28);
+  for (let p = 0; p < BC_SZ; p += 256) {
+    bcctx.fillRect(0, p, BC_SZ, 18);
+    bcctx.fillRect(p, 0, 14, BC_SZ);
+    bcbctx.fillRect(0, p, BC_SZ, 18);
+    bcbctx.fillRect(p, 0, 14, BC_SZ);
+  }
 
-  for (let i = 0; i < 45; i++) {
-    const x = bsmRand() * 512;
-    const y = bsmRand() * 512;
-    const r = 16 + bsmRand() * 48;
-    const g = bcctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, 'rgba(42, 32, 22, 0.22)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    bcctx.fillStyle = g;
-    bcctx.fillRect(x - r, y - r, r * 2, r * 2);
+  // Rust seepage & damp mold blotches (wrap-drawn in X & Y for seamless 12m x 12m tiling)
+  for (let i = 0; i < 150; i++) {
+    const x = bsmRand() * BC_SZ;
+    const y = bsmRand() * BC_SZ;
+    const r = 20 + bsmRand() * 82;
+    const isRust = bsmRand() > 0.45;
+    for (const ox of [-BC_SZ, 0, BC_SZ]) {
+      for (const oy of [-BC_SZ, 0, BC_SZ]) {
+        const cx = x + ox;
+        const cy = y + oy;
+        if (cx + r < 0 || cx - r > BC_SZ || cy + r < 0 || cy - r > BC_SZ) continue;
+        const g = bcctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+        g.addColorStop(0, isRust ? 'rgba(42, 24, 14, 0.34)' : 'rgba(10, 14, 12, 0.42)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        bcctx.fillStyle = g;
+        bcctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      }
+    }
   }
 
   const basementCeilingMap = track(configureTexture(bcc, 1, 1, true));
@@ -920,6 +1076,7 @@ export function createTextureBundle(): TextureBundle {
     lockerSideMap,
     doorWoodMap,
     doorLockedMap,
+    basementDoorMap,
     exitGateMap,
     metalRustMap,
     fabricDirtyMap,

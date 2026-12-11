@@ -82,6 +82,7 @@ export function App() {
           graphicsQuality={hud.graphicsQuality}
           floorId={hud.floorId}
           devDisableEnemy={hud.devDisableEnemy}
+          devFreezeEnemy={hud.devFreezeEnemy}
           devFullbright={hud.devFullbright}
           devUnlimitedStamina={hud.devUnlimitedStamina}
           netRole={hud.netRole}
@@ -89,15 +90,17 @@ export function App() {
           netRoomCode={hud.netRoomCode}
           netPeerCount={hud.netPeerCount}
           netError={hud.netError}
+          netLobbyMembers={hud.netLobbyMembers}
           muted={hud.muted}
           onSelectDifficulty={handleSelectDifficulty}
           onSelectGraphics={handleSelectGraphics}
           onSelectFloor={handleSelectFloor}
           onToggleDevEnemy={() => engineRef.current?.toggleDevDisableEnemy()}
+          onToggleDevFreezeEnemy={() => engineRef.current?.toggleDevFreezeEnemy()}
           onToggleDevFullbright={() => engineRef.current?.toggleDevFullbright()}
           onToggleDevUnlimitedStamina={() => engineRef.current?.toggleDevUnlimitedStamina()}
-          onHostRoom={() => engineRef.current?.hostCoopRoom()}
-          onJoinRoom={(code) => engineRef.current?.joinCoopRoom(code)}
+          onHostRoom={(name) => engineRef.current?.hostCoopRoom(name)}
+          onJoinRoom={(code, name) => engineRef.current?.joinCoopRoom(code, name)}
           onLeaveRoom={() => engineRef.current?.leaveCoopRoom()}
           onStart={handleStart}
           onToggleMute={() => engineRef.current?.toggleMute()}
@@ -153,8 +156,10 @@ export function App() {
           onToggleMute={() => engineRef.current?.toggleMute()}
           onSelectGraphics={handleSelectGraphics}
           onToggleDevEnemy={() => engineRef.current?.toggleDevDisableEnemy()}
+          onToggleDevFreezeEnemy={() => engineRef.current?.toggleDevFreezeEnemy()}
           onToggleDevFullbright={() => engineRef.current?.toggleDevFullbright()}
           onToggleDevUnlimitedStamina={() => engineRef.current?.toggleDevUnlimitedStamina()}
+          onToggleDevGasValve={() => engineRef.current?.toggleDevGasValve()}
           onDevUnlockAll={() => engineRef.current?.devUnlockAll()}
         />
       )}

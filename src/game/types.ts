@@ -14,6 +14,33 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type FloorId = 'floor3' | 'floor2' | 'floor1';
 
+export type HeavyBatteryState = 'in_chem_room' | 'carried' | 'sent_to_basement';
+
+export type HeavyRotorState = 'in_equip_room' | 'carried' | 'sent_to_basement';
+
+export type DumbwaiterCargo = 'empty' | 'battery' | 'rotor';
+
+export interface FacilityCrossFloorState {
+  serverRackMoved: boolean;
+  gasValveClosed: boolean;
+  chemDoorUnlatched: boolean;
+  heavyBatteryState: HeavyBatteryState;
+  // Floor 2 Hospital Ward Metroidvania state
+  hasArchiveKeycard: boolean;
+  archiveDoorUnlocked: boolean;
+  foundSafeCodeDigits: [boolean, boolean, boolean, boolean];
+  archiveSafeOpened: boolean;
+  hasExitKeycard: boolean;
+  hasStunGun: boolean;
+  stunAmmo: number;
+  heavyRotorState: HeavyRotorState;
+  // Floor 1 Basement Lift (1-at-a-time) & Generator state
+  dumbwaiterCargo: DumbwaiterCargo;
+  batteryInstalledInGen: boolean;
+  rotorInstalledInGen: boolean;
+  generatorPowered: boolean;
+}
+
 export type PuzzleKind = 'keypad' | 'sequence' | 'item_slot' | 'timed_hold';
 
 export type PuzzleStatus = 'locked' | 'active' | 'solved';
@@ -185,6 +212,7 @@ export interface HudSnapshot {
   floorTitle: string;
   floorSubtitle: string;
   devDisableEnemy: boolean;
+  devFreezeEnemy: boolean;
   devFullbright: boolean;
   devUnlimitedStamina: boolean;
   // P2P Co-op status
@@ -193,6 +221,7 @@ export interface HudSnapshot {
   netRoomCode: string;
   netPeerCount: number;
   netError: string | null;
+  netLobbyMembers: { id: string; name: string; isHost: boolean }[];
   remotePlayersInfo: { name: string; floorId: FloorId; alive: boolean }[];
   pointerLocked: boolean;
   muted: boolean;
@@ -220,6 +249,27 @@ export interface HudSnapshot {
   fusesTotal: number;
   hasDoctorKey: boolean;
   hasCabinetKey: boolean;
+  carryingHeavyBattery: boolean;
+  heavyBatteryState: HeavyBatteryState;
+  carryingHeavyRotor: boolean;
+  heavyRotorState: HeavyRotorState;
+  dumbwaiterCargo: DumbwaiterCargo;
+  batteryInstalledInGen: boolean;
+  rotorInstalledInGen: boolean;
+  generatorPowered: boolean;
+  hasArchiveKeycard: boolean;
+  hasExitKeycard: boolean;
+  archiveSafeOpened: boolean;
+  safeCodeDisplay: string; // e.g. "4 _ 7 _"
+  safeCodesFoundCount: number;
+  hasStunGun: boolean;
+  stunAmmo: number;
+  entityStunHits: number;
+  entityStunRemaining: number;
+  gasValveClosed: boolean;
+  serverRackMoved: boolean;
+  chemDoorUnlatched: boolean;
+  inToxicGas: boolean;
   bottles: number;
   maxBottles: number;
   medkits: number;
@@ -260,6 +310,9 @@ export interface HudSnapshot {
   doorStates: { x: number; z: number; locked: boolean; unlocked: boolean; open: boolean }[];
   fuseBoxGrid: GridPoint;
   exitGrid: GridPoint;
+  serviceLiftGrid: GridPoint | null;
+  gasLeakGrid: GridPoint | null;
+  puzzleMarkers: { id: string; x: number; z: number; solved: boolean }[];
 
   // End stats
   stats: GameStats;

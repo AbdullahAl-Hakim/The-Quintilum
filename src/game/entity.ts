@@ -570,6 +570,16 @@ export class HorrorEntity {
     }
   }
 
+  /** Dev Mode Preview: keep entity visible & idle-animated in place without chasing/attacking */
+  public updateIdlePreview(dt: number, elapsed: number): void {
+    this.state = 'patrol';
+    this.detectionMeter = 0;
+    this.canSeePlayer = false;
+    this.root.position.set(this.x, 0, this.z);
+    this.root.rotation.y = this.yaw;
+    this.animateBody(dt, elapsed, 0, false);
+  }
+
   public triggerRecoil(duration = 3.8): void {
     this.state = 'recoil';
     this.recoilTimer = duration;
@@ -579,6 +589,16 @@ export class HorrorEntity {
     this.knownLockerPos = null;
     this.path = [];
     this.currentPriority = 0;
+  }
+
+  public applyStun(duration: number): void {
+    this.triggerRecoil(duration);
+    this.auraLight.color.setHex(0x38bdf8);
+    this.auraLight.intensity = 2.6;
+  }
+
+  public getStunRemaining(): number {
+    return this.state === 'recoil' ? Math.max(0, this.recoilTimer) : 0;
   }
 
   /**

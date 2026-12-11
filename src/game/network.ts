@@ -1,5 +1,5 @@
 import Peer, { DataConnection } from 'peerjs';
-import { Difficulty, EntityAIState, FloorId, PuzzleRuntimeState } from './types';
+import { Difficulty, EntityAIState, FacilityCrossFloorState, FloorId, PuzzleRuntimeState } from './types';
 
 export type NetRole = 'offline' | 'host' | 'client';
 export type NetStatus = 'idle' | 'connecting' | 'waiting' | 'connected' | 'error';
@@ -84,6 +84,18 @@ export type NetMessage =
       puzzles: Record<string, PuzzleRuntimeState>;
     }
   | {
+      type: 'facility_sync';
+      state: FacilityCrossFloorState;
+      byName?: string;
+      message?: string;
+    }
+  | {
+      type: 'entity_stun';
+      floorId: FloorId;
+      duration: number;
+      byName: string;
+    }
+  | {
       type: 'player_downed';
       peerId: string;
       name: string;
@@ -106,6 +118,10 @@ export type NetMessage =
       cause: string;
     }
   | {
+      type: 'lobby_roster';
+      members: LobbyMember[];
+    }
+  | {
       type: 'sound_alert';
       floorId: FloorId;
       x: number;
@@ -115,12 +131,19 @@ export type NetMessage =
       kind: 'walk' | 'sprint' | 'door' | 'bottle' | 'fuse' | 'power' | 'gasp';
     };
 
+export interface LobbyMember {
+  id: string;
+  name: string;
+  isHost: boolean;
+}
+
 export interface NetSnapshot {
   role: NetRole;
   status: NetStatus;
   roomCode: string;
   peerCount: number;
   errorText: string | null;
+  lobbyMembers: LobbyMember[];
 }
 
 const PEER_PREFIX = 'quintilum-coop-';
@@ -138,6 +161,7 @@ export class P2PNetworkManager {
   private peer: Peer | null = null;
   private connections = new Map<string, DataConnection>();
   private peerNames = new Map<string, string>();
+  private clientRoster: LobbyMember[] = [];
   private role: NetRole = 'offline';
   private status: NetStatus = 'idle';
   private roomCode = '';
@@ -158,13 +182,40 @@ export class P2PNetworkManager {
     this.onPeerDisconnected = onPeerDisconnected;
   }
 
+  private buildHostRoster(): LobbyMember[] {
+    const members: LobbyMember[] = [{ id: 'host', name: this.localName, isHost: true }];
+    this.connections.forEach((_conn, peerId) => {
+      members.push({
+        id: peerId,
+        name: this.peerNames.get(peerId) ?? 'Rekan',
+        isHost: false,
+      });
+    });
+    return members;
+  }
+
+  private broadcastLobbyRoster(): void {
+    if (this.role !== 'host') return;
+    const members = this.buildHostRoster();
+    this.send({ type: 'lobby_roster', members });
+  }
+
   public getSnapshot(): NetSnapshot {
+    const lobbyMembers =
+      this.role === 'host'
+        ? this.buildHostRoster()
+        : this.role === 'client'
+        ? this.clientRoster.length > 0
+          ? this.clientRoster
+          : [{ id: 'self', name: this.localName, isHost: false }]
+        : [];
     return {
       role: this.role,
       status: this.status,
       roomCode: this.roomCode,
       peerCount: this.connections.size,
       errorText: this.errorText,
+      lobbyMembers,
     };
   }
 
@@ -193,14 +244,19 @@ export class P2PNetworkManager {
     return customId ? new Peer(customId, config) : new Peer(config);
   }
 
-  public hostRoom(): void {
+  private sanitizePlayerName(raw: string | undefined, fallback: string): string {
+    const cleaned = (raw ?? '').trim().replace(/\s+/g, ' ').slice(0, 16);
+    return cleaned.length > 0 ? cleaned : fallback;
+  }
+
+  public hostRoom(playerName?: string): void {
     this.disconnect();
     const code = generateRoomCode();
     this.role = 'host';
     this.status = 'connecting';
     this.roomCode = code;
     this.errorText = null;
-    this.localName = 'Host';
+    this.localName = this.sanitizePlayerName(playerName, 'Host');
     this.emit();
 
     const peer = this.createPeerInstance(`${PEER_PREFIX}${code}`);
@@ -223,7 +279,7 @@ export class P2PNetworkManager {
     });
   }
 
-  public joinRoom(rawCode: string): void {
+  public joinRoom(rawCode: string, playerName?: string): void {
     const clean = rawCode.trim().toUpperCase().replace(/^QNT-/, '').replace(/[^A-Z0-9]/g, '');
     if (clean.length < 4) {
       this.status = 'error';
@@ -236,7 +292,7 @@ export class P2PNetworkManager {
     this.status = 'connecting';
     this.roomCode = clean;
     this.errorText = null;
-    this.localName = 'Rekan';
+    this.localName = this.sanitizePlayerName(playerName, 'Rekan');
     this.emit();
 
     const peer = this.createPeerInstance();
@@ -272,10 +328,16 @@ export class P2PNetworkManager {
       const msg = raw as NetMessage;
       if (msg.type === 'hello') {
         this.peerNames.set(conn.peer, msg.name);
+        if (this.role === 'host') {
+          this.broadcastLobbyRoster();
+        }
+        this.emit();
+      } else if (msg.type === 'lobby_roster' && this.role === 'client') {
+        this.clientRoster = msg.members;
         this.emit();
       }
       // Host relays messages from one client to other clients if >2 players
-      if (this.role === 'host' && msg.type !== 'hello' && msg.type !== 'sound_alert' && msg.type !== 'floor_items' && msg.type !== 'entity_attack') {
+      if (this.role === 'host' && msg.type !== 'hello' && msg.type !== 'lobby_roster' && msg.type !== 'sound_alert' && msg.type !== 'floor_items' && msg.type !== 'entity_attack') {
         this.broadcastExcept(msg, conn.peer);
       }
       this.onMessage(msg, conn.peer);
@@ -288,8 +350,12 @@ export class P2PNetworkManager {
       if (this.role === 'client') {
         this.status = 'error';
         this.errorText = 'Koneksi ke Host terputus.';
-      } else if (this.connections.size === 0) {
-        this.status = 'waiting';
+        this.clientRoster = [];
+      } else {
+        if (this.connections.size === 0) {
+          this.status = 'waiting';
+        }
+        this.broadcastLobbyRoster();
       }
       this.emit();
     });
@@ -352,6 +418,7 @@ export class P2PNetworkManager {
     });
     this.connections.clear();
     this.peerNames.clear();
+    this.clientRoster = [];
     if (this.peer) {
       try {
         this.peer.destroy();
