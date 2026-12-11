@@ -48,6 +48,14 @@
   font-family: 'Oswald', sans-serif;
 }
 
+.font-horror {
+  font-family: 'Creepster', 'Oswald', cursive, sans-serif;
+}
+
+.font-typewriter {
+  font-family: 'Special Elite', 'IBM Plex Mono', monospace;
+}
+
 .font-mono-doc {
   font-family: 'IBM Plex Mono', monospace;
 }

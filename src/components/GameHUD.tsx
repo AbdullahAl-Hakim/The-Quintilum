@@ -115,6 +115,93 @@ export const GameHUD: React.FC<Props> = ({
         />
       )}
 
+      {/* 4B. TOXIC GAS VIGNETTE */}
+      {hud.inToxicGas && (
+        <div
+          className="fixed inset-0 transition-opacity duration-200"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(110,231,72,0.08) 32%, rgba(45,95,22,0.72) 100%)',
+          }}
+        />
+      )}
+
+      {/* 4C. HEAVY CARRY INDICATOR (Battery L3 or Rotor L2) */}
+      {(hud.carryingHeavyBattery || hud.carryingHeavyRotor) && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 border border-amber-400/70 bg-amber-950/85 px-3.5 py-1.5 font-mono-doc text-[11px] tracking-[0.14em] text-amber-100 shadow-[0_0_24px_rgba(245,158,11,0.35)]">
+          <Zap className="h-3.5 w-3.5 text-amber-300" />
+          <span>
+            {hud.carryingHeavyBattery
+              ? hud.floorId === 'floor1'
+                ? 'MEMBAWA BATERAI INDUSTRI TIMBAL • PASANG DI RUANG GENERATOR'
+                : 'MEMBAWA BATERAI INDUSTRI TIMBAL (BERAT) • KIRIM VIA LIFT BARANG TIMUR'
+              : hud.floorId === 'floor1'
+              ? 'MEMBAWA KOMPONEN ROTOR GENERATOR • PASANG DI RUANG GENERATOR'
+              : 'MEMBAWA KOMPONEN ROTOR GENERATOR (BERAT) • KIRIM VIA LIFT BARANG TIMUR'}
+          </span>
+        </div>
+      )}
+
+      {/* 4D. METROIDVANIA STATUS BAR (Stun Gun, Safe Code, Lift Cargo, Generator, Keycards) */}
+      {(hud.hasStunGun ||
+        hud.hasArchiveKeycard ||
+        hud.hasExitKeycard ||
+        hud.safeCodesFoundCount > 0 ||
+        hud.entityStunRemaining > 4 ||
+        hud.dumbwaiterCargo !== 'empty' ||
+        hud.floorId === 'floor1' ||
+        hud.generatorPowered) && (
+        <div className="fixed top-28 right-4 z-20 flex flex-col items-end gap-1.5 font-mono-doc text-[10px] tracking-[0.12em]">
+          {hud.entityStunRemaining > 4 && (
+            <div className="border border-cyan-400/70 bg-cyan-950/85 px-2.5 py-1 text-cyan-100 shadow-[0_0_16px_rgba(56,189,248,0.35)]">
+              ENTITAS 09 LUMPUH: {hud.entityStunRemaining} DTK
+            </div>
+          )}
+          {hud.dumbwaiterCargo !== 'empty' && (
+            <div className="border border-purple-400/70 bg-purple-950/85 px-2.5 py-1 text-purple-100">
+              LIFT BARANG TERISI (1/1):{' '}
+              {hud.dumbwaiterCargo === 'battery' ? 'BATERAI L3' : 'ROTOR L2'} • AMBIL DI BASEMENT
+            </div>
+          )}
+          {(hud.floorId === 'floor1' ||
+            hud.batteryInstalledInGen ||
+            hud.rotorInstalledInGen ||
+            hud.generatorPowered) && (
+            <div
+              className={`border px-2.5 py-1 ${
+                hud.generatorPowered
+                  ? 'border-emerald-400/75 bg-emerald-950/85 text-emerald-100'
+                  : 'border-amber-500/60 bg-black/75 text-amber-200'
+              }`}
+            >
+              {hud.generatorPowered
+                ? 'GENERATOR UTAMA: AKTIF ✓'
+                : `GENERATOR UTAMA: ${(hud.batteryInstalledInGen ? 1 : 0) + (hud.rotorInstalledInGen ? 1 : 0)}/2 (BATERAI ${hud.batteryInstalledInGen ? '✓' : '✗'} • ROTOR ${hud.rotorInstalledInGen ? '✓' : '✗'})`}
+            </div>
+          )}
+          {hud.hasStunGun && (
+            <div className="border border-sky-500/60 bg-slate-950/80 px-2.5 py-1 text-sky-200">
+              PISTOL BIUS: {hud.stunAmmo} PELURU • HIT {hud.entityStunHits}/2 • [KLIK KIRI / V]
+            </div>
+          )}
+          {!hud.archiveSafeOpened && (hud.floorId === 'floor2' || hud.safeCodesFoundCount > 0) && (
+            <div className="border border-amber-500/50 bg-black/75 px-2.5 py-1 text-amber-200">
+              KODE BRANKAS ({hud.safeCodesFoundCount}/4): [{hud.safeCodeDisplay}]
+            </div>
+          )}
+          {hud.hasArchiveKeycard && (
+            <div className="border border-orange-500/50 bg-orange-950/70 px-2.5 py-1 text-orange-200">
+              KARTU RUANG ARSIP L2 ✓
+            </div>
+          )}
+          {hud.hasExitKeycard && (
+            <div className="border border-emerald-400/70 bg-emerald-950/80 px-2.5 py-1 text-emerald-100">
+              KARTU AKSES EXIT ✓
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 5. DETECTION / CHASE RIM PULSE */}
       {dangerRimOpacity > 0.02 && (
         <div
@@ -330,61 +417,64 @@ export const GameHUD: React.FC<Props> = ({
 
       {/* ==================== CENTER CROSSHAIR & PROMPT ==================== */}
       {!hud.showBlueprint && (
-        <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
-          {/* Reticle dot */}
-          <div
-            className={`rounded-full transition-all duration-150 ${
-              hud.prompt
-                ? hud.prompt.locked
-                  ? 'h-3 w-3 border-2 border-red-400 bg-red-500/30'
-                  : 'h-3 w-3 border-2 border-emerald-300 bg-white/80 scale-110'
-                : 'h-1.5 w-1.5 bg-white/60 shadow-[0_0_6px_rgba(0,0,0,0.9)]'
-            }`}
-          />
-
-          {/* Suspicion arc indicator under crosshair when monster is actively spotting you */}
-          {hud.detectionMeter > 0.12 && !hud.isHiding && (
-            <div className="mt-2 h-1 w-14 overflow-hidden rounded-full bg-black/60">
-              <div
-                className="h-full transition-all duration-75"
-                style={{
-                  width: `${hud.detectionMeter * 100}%`,
-                  backgroundColor: hud.detectionMeter > 0.7 ? '#ef4444' : '#f59e0b',
-                }}
-              />
-            </div>
-          )}
-
-          {/* Contextual interact prompt (Desktop center prompt; on Android handled by thumb button in MobileControls) */}
-          {hud.prompt && (
-            <button
-              onClick={onInteract}
-              className={`pointer-events-auto [@media(pointer:coarse)]:hidden mt-4 flex items-center gap-2.5 border px-3 py-1.5 backdrop-blur-xs shadow-lg cursor-pointer ${
-                hud.prompt.locked
-                  ? 'border-red-500/50 bg-black/75 text-red-200'
-                  : 'border-zinc-400/50 bg-black/75 text-zinc-100'
+        <>
+          {/* Reticle dot — strictly locked at exact screen center (50%, 50%) so prompts never shift it! */}
+          <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+            <div
+              className={`rounded-full transition-all duration-150 ${
+                hud.prompt
+                  ? hud.prompt.locked
+                    ? 'h-3 w-3 border-2 border-red-400 bg-red-500/30'
+                    : 'h-3 w-3 border-2 border-emerald-300 bg-white/80 scale-110'
+                  : 'h-1.5 w-1.5 bg-white/60 shadow-[0_0_6px_rgba(0,0,0,0.9)]'
               }`}
-            >
-              <span
-                className={`font-mono-doc flex h-5 min-w-[20px] items-center justify-center px-1 text-[11px] font-bold ${
+            />
+          </div>
+
+          {/* Suspicion arc indicator & contextual interact prompt anchored independently BELOW center */}
+          <div className="fixed left-1/2 top-1/2 -translate-x-1/2 translate-y-4 flex flex-col items-center pointer-events-none">
+            {hud.detectionMeter > 0.12 && !hud.isHiding && (
+              <div className="mb-2.5 h-1 w-14 overflow-hidden rounded-full bg-black/60">
+                <div
+                  className="h-full transition-all duration-75"
+                  style={{
+                    width: `${hud.detectionMeter * 100}%`,
+                    backgroundColor: hud.detectionMeter > 0.7 ? '#ef4444' : '#f59e0b',
+                  }}
+                />
+              </div>
+            )}
+
+            {hud.prompt && (
+              <button
+                onClick={onInteract}
+                className={`pointer-events-auto flex items-center gap-2.5 border px-3 py-1.5 backdrop-blur-xs shadow-lg cursor-pointer ${
                   hud.prompt.locked
-                    ? 'bg-red-900/80 text-red-100'
-                    : 'bg-zinc-100 text-zinc-950'
+                    ? 'border-red-500/50 bg-black/75 text-red-200'
+                    : 'border-zinc-400/50 bg-black/75 text-zinc-100'
                 }`}
               >
-                {hud.prompt.key}
-              </span>
-              <div className="text-left leading-tight">
-                <div className="text-xs font-medium tracking-wide">{hud.prompt.label}</div>
-                {hud.prompt.sublabel && (
-                  <div className="font-mono-doc text-[9.5px] text-zinc-400">
-                    {hud.prompt.sublabel}
-                  </div>
-                )}
-              </div>
-            </button>
-          )}
-        </div>
+                <span
+                  className={`font-mono-doc flex h-5 min-w-[20px] items-center justify-center px-1 text-[11px] font-bold ${
+                    hud.prompt.locked
+                      ? 'bg-red-900/80 text-red-100'
+                      : 'bg-zinc-100 text-zinc-950'
+                  }`}
+                >
+                  {hud.prompt.key}
+                </span>
+                <div className="text-left leading-tight">
+                  <div className="text-xs font-medium tracking-wide">{hud.prompt.label}</div>
+                  {hud.prompt.sublabel && (
+                    <div className="font-mono-doc text-[9.5px] text-zinc-400">
+                      {hud.prompt.sublabel}
+                    </div>
+                  )}
+                </div>
+              </button>
+            )}
+          </div>
+        </>
       )}
 
       {/* ==================== EVENT WHISPER TOAST ==================== */}

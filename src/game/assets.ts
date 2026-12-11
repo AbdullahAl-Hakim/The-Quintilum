@@ -6,6 +6,8 @@ export type GlbAssetKey =
   | 'book_case_with_back'
   | 'desk2_alt3_weathered'
   | 'desk2_corner_weathered'
+  | 'office_chair_black'
+  | 'office_chair_grey'
   | 'hospital_bed'
   | 'wheelchair'
   | 'medicine_trolley'
@@ -105,6 +107,24 @@ export const GLB_ASSET_SPECS: Record<GlbAssetKey, GlbAssetSpec> = {
     scale: 0.94,
     defaultColliderRadius: 0.72,
     castShadow: true,
+  },
+  office_chair_black: {
+    key: 'office_chair_black',
+    url: './models/office_chair_black.glb',
+    label: 'Kursi Kantor Hitam',
+    scale: 0.94,
+    defaultColliderRadius: 0.36,
+    castShadow: true,
+    autoGround: true,
+  },
+  office_chair_grey: {
+    key: 'office_chair_grey',
+    url: './models/office_chair_grey.glb',
+    label: 'Kursi Kantor Abu',
+    scale: 0.94,
+    defaultColliderRadius: 0.36,
+    castShadow: true,
+    autoGround: true,
   },
   desk2_corner_weathered: {
     key: 'desk2_corner_weathered',

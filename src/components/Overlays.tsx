@@ -1,5 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
+  Check,
+  Copy,
   Headphones,
   Play,
   RotateCcw,
@@ -33,289 +36,574 @@ interface TitleProps {
   difficulty: Difficulty;
   graphicsQuality: GraphicsQuality;
   floorId: FloorId;
+  devDisableEnemy: boolean;
+  devFreezeEnemy: boolean;
+  devFullbright: boolean;
+  devUnlimitedStamina: boolean;
   netRole: 'offline' | 'host' | 'client';
   netStatus: 'idle' | 'connecting' | 'waiting' | 'connected' | 'error';
   netRoomCode: string;
   netPeerCount: number;
   netError: string | null;
+  netLobbyMembers: { id: string; name: string; isHost: boolean }[];
   muted: boolean;
   onSelectDifficulty: (d: Difficulty) => void;
   onSelectGraphics: (q: GraphicsQuality) => void;
   onSelectFloor: (f: FloorId) => void;
-  onHostRoom: () => void;
-  onJoinRoom: (code: string) => void;
+  onToggleDevEnemy: () => void;
+  onToggleDevFreezeEnemy: () => void;
+  onToggleDevFullbright: () => void;
+  onToggleDevUnlimitedStamina: () => void;
+  onHostRoom: (playerName: string) => void;
+  onJoinRoom: (code: string, playerName: string) => void;
   onLeaveRoom: () => void;
   onStart: () => void;
   onToggleMute: () => void;
 }
 
+const NAME_STORAGE_KEY = 'quintilum_player_name';
+
 export const TitleOverlay: React.FC<TitleProps> = ({
   difficulty,
   graphicsQuality,
   floorId,
+  devDisableEnemy,
+  devFreezeEnemy,
+  devFullbright,
+  devUnlimitedStamina,
   netRole,
   netStatus,
   netRoomCode,
   netPeerCount,
   netError,
+  netLobbyMembers,
   muted,
   onSelectDifficulty,
   onSelectGraphics,
   onSelectFloor,
+  onToggleDevEnemy,
+  onToggleDevFreezeEnemy,
+  onToggleDevFullbright,
+  onToggleDevUnlimitedStamina,
   onHostRoom,
   onJoinRoom,
   onLeaveRoom,
   onStart,
   onToggleMute,
 }) => {
+  const [screen, setScreen] = useState<'main' | 'single' | 'multi' | 'settings'>(
+    netRole !== 'offline' ? 'multi' : 'main'
+  );
+  const [playerName, setPlayerName] = useState<string>(() => {
+    try {
+      return localStorage.getItem(NAME_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [joinCode, setJoinCode] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
   const cfg = DIFFICULTY_CONFIGS[difficulty];
 
+  useEffect(() => {
+    if (netRole !== 'offline') setScreen('multi');
+  }, [netRole]);
+
+  const handleNameChange = (val: string) => {
+    const clean = val.slice(0, 16);
+    setPlayerName(clean);
+    try {
+      localStorage.setItem(NAME_STORAGE_KEY, clean);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const handleCopyRoomCode = () => {
+    if (!netRoomCode) return;
+    navigator.clipboard?.writeText(netRoomCode).catch(() => {});
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1800);
+  };
+
+  const displayProfile = playerName.trim() || 'Survivor';
+  const isDevMode = import.meta.env.DEV;
+
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between safe-pad-all lg:p-10 pointer-events-auto">
-      {/* Subtle framing gradient so text pops while live 3D hallway shines right through the center */}
+    <div
+      className="fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8 [@media(max-height:500px)]:py-3 pointer-events-auto overflow-y-auto"
+      style={{
+        paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+        paddingRight: 'max(1rem, env(safe-area-inset-right))',
+      }}
+    >
+      {/* Deep horror spotlight vignette — left dark for crisp typography, right open to live 3D hallway */}
       <div
         className="pointer-events-none fixed inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 55% 48%, rgba(4,7,9,0.12) 0%, rgba(4,6,8,0.72) 72%, rgba(2,4,5,0.94) 100%)',
+            'radial-gradient(ellipse at 72% 48%, rgba(6,4,4,0.06) 0%, rgba(4,2,3,0.78) 58%, rgba(1,1,1,0.97) 100%)',
         }}
       />
-      <div className="film-grain-overlay animate-grain pointer-events-none fixed -inset-6 opacity-15" />
+      <div
+        className="pointer-events-none fixed inset-0"
+        style={{
+          background:
+            'linear-gradient(95deg, rgba(2,1,1,0.92) 0%, rgba(14,2,3,0.68) 38%, transparent 74%)',
+        }}
+      />
+      <div className="film-grain-overlay animate-grain pointer-events-none fixed -inset-6 opacity-20" />
 
-      {/* Top row */}
-      <div className="relative flex shrink-0 items-center justify-between">
-        <div className="flex items-center gap-2 font-mono-doc text-[10px] sm:text-[11px] tracking-[0.22em] text-zinc-400">
-          <span className="h-2 w-2 rounded-full bg-red-600 animate-pulse" />
-          <span>REC • 14.11.1987</span>
+      {/* Top Minimal Header (BEHOLD style: Profile top-left, Mute top-right) */}
+      <div className="relative flex items-center justify-between">
+        <div className="flex items-center gap-3 font-mono-doc text-[11px] tracking-[0.14em] text-zinc-400">
+          <span>
+            Profil: <strong className="text-zinc-200">{displayProfile}</strong>
+          </span>
+          <span className="text-zinc-700">•</span>
+          <span className="inline-flex items-center gap-1.5 text-red-500/80 text-[10px] tracking-[0.22em]">
+            <span className="h-1.5 w-1.5 rounded-full bg-red-600 animate-pulse" />
+            REC 1987
+          </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span className="hidden sm:inline-flex items-center gap-1.5 font-mono-doc text-[10px] tracking-[0.16em] text-zinc-400">
-            <Headphones className="h-3.5 w-3.5 text-zinc-400" />
-            DISARANKAN HEADPHONE
+        <div className="flex items-center gap-3">
+          <span className="hidden sm:inline-flex items-center gap-1.5 font-mono-doc text-[10px] tracking-[0.18em] text-zinc-500">
+            <Headphones className="h-3.5 w-3.5 text-red-600/75" />
+            HEADPHONE
           </span>
           <button
             onClick={onToggleMute}
-            className="border border-zinc-700/70 bg-black/50 p-2 text-zinc-300 hover:border-zinc-400 hover:text-white active:scale-95 transition cursor-pointer"
+            className="border border-zinc-800 bg-black/60 p-2 text-zinc-400 hover:border-red-700 hover:text-zinc-100 transition cursor-pointer"
             title={muted ? 'Aktifkan Audio' : 'Bisukan Audio'}
           >
-            {muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4" />}
+            {muted ? <VolumeX className="h-4 w-4 text-red-500" /> : <Volume2 className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
-      {/* Main Content: 2-column compact landscape on Android/short screens, classic left-anchored on tall desktop */}
-      <div className="relative my-auto grid grid-cols-1 [@media(max-height:520px)]:grid-cols-[1.05fr_1fr] [@media(max-height:520px)]:items-center [@media(max-height:520px)]:gap-5 gap-0 max-w-5xl w-full touch-scroll-y max-h-[84dvh] pr-0.5">
-        {/* Left: Title + Story + Primary CTA */}
-        <div className="max-w-xl">
-          <div className="font-mono-doc text-[9.5px] sm:text-[11px] tracking-[0.26em] sm:tracking-[0.34em] text-cyan-400/85 uppercase truncate">
-            THE QUINTILUM •{' '}
-            {floorId === 'floor1'
-              ? 'LANTAI 1: BASEMENT UTILITAS'
-              : floorId === 'floor2'
-              ? 'LANTAI 2: BANGSAL RS'
-              : 'LANTAI 3: LAB RISET'}
-          </div>
-          <h1 className="font-display animate-tube-flicker mt-1.5 text-5xl sm:text-7xl lg:text-8xl [@media(max-height:520px)]:text-4xl font-bold tracking-[0.14em] text-[#eceae0] drop-shadow-[0_10px_40px_rgba(0,0,0,0.95)] leading-none">
-            THE <span className="text-red-500">QUINTILUM</span>
-          </h1>
-          <p className="mt-2.5 sm:mt-4 [@media(max-height:520px)]:mt-2 max-w-md text-xs sm:text-sm [@media(max-height:520px)]:text-[11px] text-zinc-300/85 leading-relaxed">
-            Pasang 4 sekering daya untuk membuka gerbang Tangga Turun. Jelajahi Lantai 3 hingga Lantai 1 tanpa terdeteksi Entitas 09.
-          </p>
+      {/* Left-Anchored Horror Logo + Vertical Minimal Menu (BEHOLD / Relik Terkutuk Aesthetic — Desktop & Android Landscape) */}
+      <div className="relative my-auto py-2 sm:py-4 max-w-md sm:pl-4 [@media(max-height:500px)]:py-1 [@media(max-height:500px)]:max-w-lg">
+        <div className="font-typewriter text-[10px] sm:text-[10.5px] tracking-[0.34em] text-zinc-500 uppercase">
+          HOROR SURVIVAL 3D
+        </div>
+        <h1
+          className="font-horror animate-tube-flicker mt-1 text-5xl sm:text-7xl lg:text-8xl [@media(max-height:500px)]:text-4xl tracking-[0.06em] text-[#d91616] leading-[0.95] select-none"
+          style={{
+            textShadow:
+              '0 0 26px rgba(220, 20, 20, 0.85), 0 0 60px rgba(160, 0, 0, 0.48), 0 6px 18px rgba(0, 0, 0, 0.95)',
+          }}
+        >
+          THE QUINTILUM
+        </h1>
 
-          {/* Primary CTA shown directly under title on compact landscape */}
-          <div className="hidden [@media(max-height:520px)]:flex items-center gap-3 mt-3.5">
+        {/* ========== SCREEN 1: MAIN VERTICAL MENU ========== */}
+        {screen === 'main' && (
+          <div className="mt-7 sm:mt-9 [@media(max-height:500px)]:mt-4 flex flex-col items-start gap-3 sm:gap-3.5 [@media(max-height:500px)]:gap-2">
             <button
-              onClick={onStart}
-              disabled={netRole === 'client'}
-              className={`group relative inline-flex items-center gap-2.5 border px-6 py-2.5 font-display text-lg font-semibold tracking-[0.2em] active:scale-95 transition ${
-                netRole === 'client'
-                  ? 'border-zinc-700 bg-zinc-900/70 text-zinc-500 cursor-not-allowed'
-                  : 'border-[#e5e2d5]/80 bg-[#e5e2d5] text-[#090b0c] shadow-[0_0_30px_rgba(255,245,220,0.16)] active:bg-red-600 active:text-white cursor-pointer'
-              }`}
+              onClick={() => setScreen('single')}
+              className="group font-horror text-3xl sm:text-4xl [@media(max-height:500px)]:text-2xl tracking-[0.12em] text-[#e6e1d5] hover:text-[#ef1e1e] active:text-[#ef1e1e] hover:translate-x-2 transition-all duration-150 cursor-pointer py-0.5"
+              style={{ textShadow: '0 4px 16px rgba(0,0,0,0.95)' }}
             >
-              <Play className="h-4 w-4 fill-current" />
-              <span>{netRole === 'host' ? 'MULAI CO-OP' : netRole === 'client' ? 'MENUNGGU HOST' : 'MULAI'}</span>
+              SINGLE PLAYER
+            </button>
+            <button
+              onClick={() => setScreen('multi')}
+              className="group font-horror text-3xl sm:text-4xl [@media(max-height:500px)]:text-2xl tracking-[0.12em] text-[#e6e1d5] hover:text-[#ef1e1e] active:text-[#ef1e1e] hover:translate-x-2 transition-all duration-150 cursor-pointer py-0.5"
+              style={{ textShadow: '0 4px 16px rgba(0,0,0,0.95)' }}
+            >
+              MULTIPLAYER
+            </button>
+            <button
+              onClick={() => setScreen('settings')}
+              className="group font-horror text-3xl sm:text-4xl [@media(max-height:500px)]:text-2xl tracking-[0.12em] text-[#e6e1d5] hover:text-[#ef1e1e] active:text-[#ef1e1e] hover:translate-x-2 transition-all duration-150 cursor-pointer py-0.5"
+              style={{ textShadow: '0 4px 16px rgba(0,0,0,0.95)' }}
+            >
+              PENGATURAN
             </button>
           </div>
-        </div>
+        )}
 
-        {/* Right / Below: Settings & Co-op Panel */}
-        <div className="[@media(max-height:520px)]:border [@media(max-height:520px)]:border-zinc-800/80 [@media(max-height:520px)]:bg-black/55 [@media(max-height:520px)]:p-3 [@media(max-height:520px)]:backdrop-blur-xs max-w-xl">
-          {/* Compact Difficulty Pills */}
-          <div className="mt-6 [@media(max-height:520px)]:mt-0 flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {(['normal', 'nightmare'] as Difficulty[]).map((id) => {
-              const active = difficulty === id;
-              const d = DIFFICULTY_CONFIGS[id];
-              return (
-                <button
-                  key={id}
-                  onClick={() => onSelectDifficulty(id)}
-                  className={`font-mono-doc border px-3 py-1.5 [@media(max-height:520px)]:px-2.5 [@media(max-height:520px)]:py-1 text-[10.5px] sm:text-[11px] tracking-[0.14em] transition cursor-pointer ${
-                    active
-                      ? id === 'nightmare'
-                        ? 'border-red-500 bg-red-950/75 text-red-100'
-                        : 'border-emerald-400/80 bg-emerald-950/65 text-emerald-100'
-                      : 'border-zinc-700/80 bg-black/45 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200'
-                  }`}
-                >
-                  {d.label}
-                </button>
-              );
-            })}
-            <span className="ml-1 font-mono-doc text-[10px] text-zinc-400 [@media(max-height:520px)]:hidden">
-              {cfg.subtitle}
-            </span>
+        {/* ========== SCREEN 2: SINGLE PLAYER SETUP ========== */}
+        {screen === 'single' && (
+          <div className="mt-5 sm:mt-7 [@media(max-height:500px)]:mt-3 space-y-4 [@media(max-height:500px)]:space-y-2.5">
+            <p className="font-typewriter text-xs text-zinc-400 leading-relaxed [@media(max-height:500px)]:hidden">
+              Jelajahi 3 lantai fasilitas karantina dan temukan jalan keluar tanpa terdeteksi Entitas 09.
+            </p>
+
+            {/* Difficulty */}
+            <div className="space-y-2">
+              <div className="font-typewriter text-[10px] tracking-[0.24em] text-zinc-500 uppercase">
+                TINGKAT KESULITAN
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['normal', 'nightmare'] as Difficulty[]).map((id) => {
+                  const active = difficulty === id;
+                  const d = DIFFICULTY_CONFIGS[id];
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => onSelectDifficulty(id)}
+                      className={`border px-3.5 py-2.5 text-left transition cursor-pointer ${
+                        active
+                          ? 'border-red-600 bg-red-950/50 text-[#f3eee2] shadow-[0_0_22px_rgba(185,28,28,0.32)]'
+                          : 'border-zinc-800/90 bg-black/55 text-zinc-500 hover:border-zinc-600 hover:text-zinc-200'
+                      }`}
+                    >
+                      <div className="font-typewriter text-xs tracking-[0.18em]">{d.label}</div>
+                      <div className="mt-0.5 font-mono-doc text-[9.5px] opacity-75">{d.subtitle}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Starting Floor */}
+            <div className="space-y-2">
+              <div className="font-typewriter text-[10px] tracking-[0.24em] text-zinc-500 uppercase">
+                LANTAI AWAL
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {FLOOR_OPTIONS.map((opt) => {
+                  const active = floorId === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      onClick={() => onSelectFloor(opt.id)}
+                      className={`font-mono-doc border px-2.5 py-1.5 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+                        active
+                          ? 'border-red-600 bg-red-950/50 text-[#f3eee2]'
+                          : 'border-zinc-800 bg-black/55 text-zinc-500 hover:border-zinc-600 hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col items-start gap-3 pt-1">
+              <button
+                onClick={onStart}
+                className="inline-flex items-center gap-3 border border-red-700/90 bg-gradient-to-b from-red-950/90 to-[#1a0404] px-8 py-3 font-typewriter text-sm tracking-[0.24em] text-[#f3eee2] shadow-[0_0_32px_rgba(185,28,28,0.35)] hover:border-red-500 hover:from-red-800 hover:to-red-950 transition cursor-pointer"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                MASUK KE KEGELAPAN
+              </button>
+
+              <button
+                onClick={() => setScreen('main')}
+                className="inline-flex items-center gap-1.5 font-horror text-2xl tracking-[0.12em] text-zinc-400 hover:text-red-500 transition cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                KEMBALI
+              </button>
+            </div>
           </div>
+        )}
 
-          {/* Starting Floor Selector */}
-          <div className="mt-3 [@media(max-height:520px)]:mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="font-mono-doc text-[9.5px] sm:text-[10px] tracking-[0.16em] text-zinc-500 uppercase mr-0.5">
-              Lantai:
-            </span>
-            {FLOOR_OPTIONS.map((opt) => {
-              const active = floorId === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  onClick={() => onSelectFloor(opt.id)}
-                  className={`font-mono-doc border px-2 py-1 text-[9.5px] sm:text-[10px] tracking-[0.1em] transition cursor-pointer ${
-                    active
-                      ? 'border-amber-400/80 bg-amber-950/60 text-amber-100'
-                      : 'border-zinc-800 bg-black/45 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* ========== SCREEN 3: SIMPLE MULTIPLAYER LOBBY ========== */}
+        {screen === 'multi' && (
+          <div className="mt-6 space-y-4">
+            <div className="font-typewriter text-xs tracking-[0.24em] text-red-400/90 uppercase">
+              LOBBY MULTIPLAYER (CO-OP P2P)
+            </div>
 
-          {/* Graphics Quality Preset */}
-          <div className="mt-3 [@media(max-height:520px)]:mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="font-mono-doc text-[9.5px] sm:text-[10px] tracking-[0.16em] text-zinc-500 uppercase mr-0.5">
-              Grafis:
-            </span>
-            {GRAPHICS_OPTIONS.map((opt) => {
-              const active = graphicsQuality === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  onClick={() => onSelectGraphics(opt.id)}
-                  className={`font-mono-doc border px-2.5 py-1 text-[9.5px] sm:text-[10px] tracking-[0.12em] transition cursor-pointer ${
-                    active
-                      ? 'border-sky-400/80 bg-sky-950/60 text-sky-100'
-                      : 'border-zinc-800 bg-black/45 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Co-op P2P Multiplayer (HP <-> Laptop) */}
-          <div className="mt-3 [@media(max-height:520px)]:mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 border border-zinc-800/80 bg-black/50 px-2.5 py-1.5 sm:px-3 sm:py-2 max-w-xl">
-            <span className="font-mono-doc text-[9.5px] sm:text-[10px] tracking-[0.16em] text-emerald-400/90 uppercase mr-0.5">
-              Co-op P2P:
-            </span>
             {netRole === 'offline' ? (
-              <>
+              <div className="space-y-4 border border-zinc-800/85 bg-black/70 p-4 backdrop-blur-sm">
+                {/* Custom Player Name */}
+                <div className="space-y-1.5">
+                  <label className="block font-typewriter text-[10.5px] tracking-[0.2em] text-zinc-400 uppercase">
+                    NAMA PEMAIN
+                  </label>
+                  <input
+                    value={playerName}
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    placeholder="Masukkan namamu..."
+                    maxLength={16}
+                    className="w-full border border-zinc-700/90 bg-zinc-950/95 px-3 py-2 font-mono-doc text-xs tracking-[0.12em] text-[#f3eee2] placeholder:text-zinc-600 outline-none focus:border-red-500"
+                  />
+                </div>
+
+                {/* Create Room */}
                 <button
-                  onClick={onHostRoom}
-                  className="font-mono-doc border border-emerald-700/80 bg-emerald-950/60 px-2.5 py-1 text-[10px] tracking-[0.1em] text-emerald-100 hover:border-emerald-400 active:scale-95 transition cursor-pointer"
+                  onClick={() => onHostRoom(playerName)}
+                  className="w-full border border-red-700/90 bg-red-950/65 py-2.5 font-typewriter text-xs tracking-[0.22em] text-[#f3eee2] hover:bg-red-800/80 hover:border-red-500 transition cursor-pointer"
                 >
-                  BUAT ROOM
+                  BUAT ROOM BARU
                 </button>
-                <div className="flex items-center gap-1">
+
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-zinc-800" />
+                  <span className="font-mono-doc text-[10px] tracking-[0.2em] text-zinc-600">ATAU</span>
+                  <div className="h-px flex-1 bg-zinc-800" />
+                </div>
+
+                {/* Join Room */}
+                <div className="flex gap-2">
                   <input
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase().slice(0, 8))}
-                    placeholder="KODE"
-                    className="w-18 sm:w-20 border border-zinc-700 bg-zinc-950/90 px-2 py-1 font-mono-doc text-[11px] tracking-[0.14em] text-zinc-100 uppercase outline-none focus:border-emerald-400"
+                    placeholder="KODE ROOM (CONTOH: AB12)"
+                    className="flex-1 border border-zinc-700/90 bg-zinc-950/95 px-3 py-2 font-mono-doc text-xs tracking-[0.18em] text-zinc-100 uppercase placeholder:text-zinc-600 outline-none focus:border-red-500"
                   />
                   <button
-                    onClick={() => onJoinRoom(joinCode)}
-                    className="font-mono-doc border border-zinc-700 bg-zinc-900/80 px-2.5 py-1 text-[10px] tracking-[0.1em] text-zinc-200 hover:border-emerald-400 hover:text-white active:scale-95 transition cursor-pointer"
+                    onClick={() => onJoinRoom(joinCode, playerName)}
+                    className="border border-zinc-600 bg-zinc-900/90 px-4 py-2 font-typewriter text-xs tracking-[0.18em] text-zinc-200 hover:border-red-500 hover:text-white transition cursor-pointer"
                   >
                     GABUNG
                   </button>
                 </div>
-              </>
-            ) : netRole === 'host' ? (
-              <>
-                <span className="font-mono-doc text-xs font-semibold tracking-[0.18em] text-amber-300 bg-amber-950/50 border border-amber-500/40 px-2 py-0.5">
-                  QNT-{netRoomCode}
-                </span>
-                <span className="font-mono-doc text-[10px] text-zinc-300">
-                  {netPeerCount > 0 ? `${netPeerCount} Rekan Terhubung!` : 'Menunggu rekan...'}
-                </span>
-                <button
-                  onClick={onLeaveRoom}
-                  className="ml-auto font-mono-doc border border-red-800/70 bg-red-950/50 px-2 py-0.5 text-[10px] text-red-200 hover:border-red-500 cursor-pointer"
-                >
-                  BATAL
-                </button>
-              </>
+
+                {netError && (
+                  <div className="font-mono-doc text-[11px] text-red-400">{netError}</div>
+                )}
+              </div>
             ) : (
-              <>
-                <span className="font-mono-doc text-[10.5px] text-emerald-300">
-                  {netStatus === 'connected'
-                    ? `Terhubung QNT-${netRoomCode} — Menunggu Host...`
-                    : `Menghubungkan QNT-${netRoomCode}...`}
-                </span>
-                <button
-                  onClick={onLeaveRoom}
-                  className="ml-auto font-mono-doc border border-red-800/70 bg-red-950/50 px-2 py-0.5 text-[10px] text-red-200 hover:border-red-500 cursor-pointer"
-                >
-                  KELUAR
-                </button>
-              </>
-            )}
-            {netError && (
-              <div className="w-full font-mono-doc text-[10px] text-red-400 mt-0.5">
-                {netError}
+              /* Active Room Lobby with Live Player Roster */
+              <div className="space-y-4 border border-red-900/60 bg-black/75 p-4 backdrop-blur-sm">
+                {/* Room Code Header */}
+                <div className="flex items-center justify-between border-b border-zinc-800/90 pb-3">
+                  <div>
+                    <div className="font-mono-doc text-[9.5px] tracking-[0.22em] text-zinc-500 uppercase">
+                      KODE ROOM
+                    </div>
+                    <div className="mt-0.5 font-mono-doc text-xl font-bold tracking-[0.24em] text-red-400">
+                      {netRoomCode}
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleCopyRoomCode}
+                    className="inline-flex items-center gap-1.5 border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono-doc text-[10px] tracking-[0.14em] text-zinc-300 hover:border-red-500 hover:text-white transition cursor-pointer"
+                  >
+                    {copiedCode ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedCode ? 'TERSALIN' : 'SALIN KODE'}
+                  </button>
+                </div>
+
+                {/* Live Lobby Roster */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between font-mono-doc text-[10px] tracking-[0.2em] text-zinc-400 uppercase">
+                    <span>PEMAIN DI LOBBY ({netLobbyMembers.length})</span>
+                    <span className="text-zinc-500">
+                      {netStatus === 'connected' ? 'TERHUBUNG' : 'MENUNGGU...'}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {netLobbyMembers.map((m) => (
+                      <div
+                        key={m.id}
+                        className="flex items-center justify-between border border-zinc-800/80 bg-zinc-950/80 px-3 py-2"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+                          <span className="font-mono-doc text-xs font-semibold tracking-[0.12em] text-[#ece8dc]">
+                            {m.name}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono-doc text-[9.5px] tracking-[0.16em] px-2 py-0.5 border ${
+                            m.isHost
+                              ? 'border-red-700/80 bg-red-950/60 text-red-300'
+                              : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                          }`}
+                        >
+                          {m.isHost ? 'HOST' : 'SIAP'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Host Match Settings */}
+                {netRole === 'host' && (
+                  <div className="space-y-2 border-t border-zinc-800/80 pt-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(['normal', 'nightmare'] as Difficulty[]).map((id) => (
+                        <button
+                          key={id}
+                          onClick={() => onSelectDifficulty(id)}
+                          className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.14em] transition cursor-pointer ${
+                            difficulty === id
+                              ? 'border-red-600 bg-red-950/60 text-red-100'
+                              : 'border-zinc-800 bg-black/50 text-zinc-500 hover:text-zinc-200'
+                          }`}
+                        >
+                          {DIFFICULTY_CONFIGS[id].label}
+                        </button>
+                      ))}
+                      <span className="ml-1 font-mono-doc text-[9.5px] text-zinc-500">{cfg.subtitle}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {FLOOR_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() => onSelectFloor(opt.id)}
+                          className={`font-mono-doc border px-2 py-1 text-[9.5px] tracking-[0.1em] transition cursor-pointer ${
+                            floorId === opt.id
+                              ? 'border-red-600 bg-red-950/55 text-[#f3eee2]'
+                              : 'border-zinc-800 bg-black/50 text-zinc-500 hover:text-zinc-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {netError && (
+                  <div className="font-mono-doc text-[11px] text-red-400">{netError}</div>
+                )}
+
+                {/* Start / Leave Actions */}
+                <div className="flex items-center gap-2.5 pt-1">
+                  {netRole === 'host' ? (
+                    <button
+                      onClick={onStart}
+                      className="flex-1 inline-flex items-center justify-center gap-2 border border-red-600 bg-red-800/90 py-2.5 font-typewriter text-xs tracking-[0.22em] text-[#f5f1e6] shadow-[0_0_24px_rgba(185,28,28,0.4)] hover:bg-red-700 transition cursor-pointer"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      MULAI CO-OP ({netPeerCount + 1} PEMAIN)
+                    </button>
+                  ) : (
+                    <div className="flex-1 border border-zinc-800 bg-zinc-950/80 py-2.5 text-center font-typewriter text-[11px] tracking-[0.14em] text-zinc-400">
+                      MENUNGGU HOST MEMULAI...
+                    </div>
+                  )}
+                  <button
+                    onClick={onLeaveRoom}
+                    className="border border-zinc-700 bg-black/70 px-3.5 py-2.5 font-mono-doc text-[10px] tracking-[0.16em] text-zinc-400 hover:border-red-600 hover:text-red-300 transition cursor-pointer"
+                  >
+                    KELUAR
+                  </button>
+                </div>
               </div>
             )}
-          </div>
 
-          {/* Bold Primary CTA (Desktop / Tall Screens) */}
-          <div className="mt-5 flex [@media(max-height:520px)]:hidden items-center gap-4">
+            {netRole === 'offline' && (
+              <button
+                onClick={() => setScreen('main')}
+                className="inline-flex items-center gap-1.5 font-horror text-2xl tracking-[0.12em] text-zinc-400 hover:text-red-500 transition cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                KEMBALI
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* ========== SCREEN 4: SETTINGS & DEV TOOLS ========== */}
+        {screen === 'settings' && (
+          <div className="mt-6 space-y-4">
+            <div className="space-y-4 border border-zinc-800/85 bg-black/70 p-4 backdrop-blur-sm">
+              {/* Graphics */}
+              <div className="space-y-1.5">
+                <div className="font-typewriter text-[10px] tracking-[0.24em] text-zinc-400 uppercase">
+                  KUALITAS GRAFIS
+                </div>
+                <div className="flex gap-2">
+                  {GRAPHICS_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      onClick={() => onSelectGraphics(opt.id)}
+                      className={`font-mono-doc border px-3 py-1.5 text-[10.5px] tracking-[0.14em] transition cursor-pointer ${
+                        graphicsQuality === opt.id
+                          ? 'border-red-600 bg-red-950/60 text-[#f3eee2]'
+                          : 'border-zinc-800 bg-black/50 text-zinc-500 hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Keybinds */}
+              <div className="space-y-1.5 border-t border-zinc-800/80 pt-3">
+                <div className="font-typewriter text-[10px] tracking-[0.24em] text-zinc-400 uppercase">
+                  KONTROL
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono-doc text-[10.5px] text-zinc-400">
+                  <span><strong className="text-zinc-200">WASD</strong> Jalan</span>
+                  <span><strong className="text-zinc-200">SHIFT</strong> Lari</span>
+                  <span><strong className="text-zinc-200">C</strong> Jongkok</span>
+                  <span><strong className="text-zinc-200">F</strong> Senter</span>
+                  <span><strong className="text-zinc-200">E</strong> Interaksi</span>
+                  <span><strong className="text-zinc-200">G</strong> Lempar Botol</span>
+                  <span><strong className="text-zinc-200">SPASI</strong> Tahan Napas</span>
+                  <span><strong className="text-zinc-200">TAB</strong> Denah</span>
+                </div>
+              </div>
+
+              {/* DEV Toggles — automatically hidden in production / main / APK builds */}
+              {isDevMode && (
+                <div className="space-y-2 border-t border-zinc-800/80 pt-3">
+                  <div className="font-typewriter text-[10px] tracking-[0.24em] text-zinc-500 uppercase">
+                    MODE PENGEMBANG (DEV)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      onClick={onToggleDevEnemy}
+                      className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+                        devDisableEnemy
+                          ? 'border-red-500 bg-red-950/70 text-red-100'
+                          : 'border-zinc-800 bg-black/45 text-zinc-500 hover:text-zinc-200'
+                      }`}
+                    >
+                      MUSUH: {devDisableEnemy ? 'MATI [F2]' : 'AKTIF'}
+                    </button>
+                    <button
+                      onClick={onToggleDevFreezeEnemy}
+                      className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+                        devFreezeEnemy
+                          ? 'border-amber-500 bg-amber-950/70 text-amber-100'
+                          : 'border-zinc-800 bg-black/45 text-zinc-500 hover:text-zinc-200'
+                      }`}
+                    >
+                      HANTU DIAM: {devFreezeEnemy ? 'ON [F6]' : 'OFF'}
+                    </button>
+                    <button
+                      onClick={onToggleDevFullbright}
+                      className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+                        devFullbright
+                          ? 'border-yellow-500 bg-yellow-950/70 text-yellow-100'
+                          : 'border-zinc-800 bg-black/45 text-zinc-500 hover:text-zinc-200'
+                      }`}
+                    >
+                      TERANG MAX: {devFullbright ? 'ON [F3]' : 'OFF'}
+                    </button>
+                    <button
+                      onClick={onToggleDevUnlimitedStamina}
+                      className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+                        devUnlimitedStamina
+                          ? 'border-cyan-500 bg-cyan-950/70 text-cyan-100'
+                          : 'border-zinc-800 bg-black/45 text-zinc-500 hover:text-zinc-200'
+                      }`}
+                    >
+                      LARI UNLIMITED: {devUnlimitedStamina ? 'ON [F5]' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
-              onClick={onStart}
-              disabled={netRole === 'client'}
-              className={`group relative inline-flex items-center gap-3 border px-8 py-3.5 font-display text-xl font-semibold tracking-[0.22em] transition ${
-                netRole === 'client'
-                  ? 'border-zinc-700 bg-zinc-900/70 text-zinc-500 cursor-not-allowed'
-                  : 'border-[#e5e2d5]/80 bg-[#e5e2d5] text-[#090b0c] shadow-[0_0_40px_rgba(255,245,220,0.16)] hover:bg-red-600 hover:border-red-500 hover:text-white cursor-pointer'
-              }`}
+              onClick={() => setScreen('main')}
+              className="inline-flex items-center gap-1.5 font-horror text-2xl tracking-[0.12em] text-zinc-400 hover:text-red-500 transition cursor-pointer"
             >
-              <Play className="h-5 w-5 fill-current" />
-              <span>{netRole === 'host' ? 'MULAI CO-OP' : netRole === 'client' ? 'MENUNGGU HOST' : 'MULAI'}</span>
+              <ArrowLeft className="h-4 w-4" />
+              KEMBALI
             </button>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Bottom minimalist keybind strip (Desktop only; compact touch hint on Android) */}
-      <div className="relative shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-2 sm:pt-3.5 font-mono-doc text-[9.5px] sm:text-[10px] tracking-[0.1em] text-zinc-400">
-        <div className="hidden [@media(pointer:fine)]:flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span><strong className="text-zinc-200">WASD</strong> Jalan</span>
-          <span><strong className="text-zinc-200">SHIFT</strong> Lari</span>
-          <span><strong className="text-zinc-200">C</strong> Jongkok</span>
-          <span><strong className="text-zinc-200">F</strong> Senter</span>
-          <span><strong className="text-zinc-200">E</strong> Interaksi / Sembunyi</span>
-          <span><strong className="text-zinc-200">G</strong> Lempar Botol</span>
-          <span><strong className="text-zinc-200">SPASI</strong> Tahan Napas</span>
-          <span><strong className="text-zinc-200">TAB</strong> Denah</span>
-        </div>
-        <div className="hidden [@media(pointer:coarse)]:flex items-center gap-x-3 text-zinc-400">
-          <span><strong className="text-zinc-200">Kiri</strong> Joystick &amp; Lari</span>
-          <span><strong className="text-zinc-200">Geser Layar</strong> Kamera</span>
-          <span><strong className="text-zinc-200">Kanan</strong> Aksi &amp; Senter</span>
-        </div>
-        <span className="text-zinc-500">WebGL 3D • AI Adaptif</span>
+      {/* Minimal Bottom Footer (BEHOLD style) */}
+      <div className="relative flex items-center justify-between font-mono-doc text-[10px] tracking-[0.14em] text-zinc-600">
+        <span>v1.0 • WebGL 3D</span>
+        <span>THE QUINTILUM • ARCHIVE 1987</span>
       </div>
     </div>
   );
@@ -328,6 +616,12 @@ interface PauseProps {
   onTitle: () => void;
   onToggleMute: () => void;
   onSelectGraphics: (q: GraphicsQuality) => void;
+  onToggleDevEnemy: () => void;
+  onToggleDevFreezeEnemy: () => void;
+  onToggleDevFullbright: () => void;
+  onToggleDevUnlimitedStamina: () => void;
+  onToggleDevGasValve?: () => void;
+  onDevUnlockAll: () => void;
 }
 
 export const PauseOverlay: React.FC<PauseProps> = ({
@@ -337,106 +631,165 @@ export const PauseOverlay: React.FC<PauseProps> = ({
   onTitle,
   onToggleMute,
   onSelectGraphics,
+  onToggleDevEnemy,
+  onToggleDevFreezeEnemy,
+  onToggleDevFullbright,
+  onToggleDevUnlimitedStamina,
+  onToggleDevGasValve,
+  onDevUnlockAll,
 }) => {
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/72 backdrop-blur-xs safe-pad-all pointer-events-auto">
-      <div className="w-full max-w-md [@media(max-height:520px)]:max-w-2xl max-h-[92dvh] touch-scroll-y border border-zinc-700/70 bg-[#0a0f11]/95 p-5 sm:p-7 [@media(max-height:520px)]:p-4 shadow-[0_20px_70px_rgba(0,0,0,0.95)]">
-        <div className="grid grid-cols-1 [@media(max-height:520px)]:grid-cols-[1fr_1.15fr] [@media(max-height:520px)]:gap-5">
-          {/* Left column: Header, Actions, Graphics */}
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/72 backdrop-blur-xs p-4 pointer-events-auto">
+      <div className="w-full max-w-md border border-zinc-700/70 bg-[#0a0f11]/95 p-6 sm:p-7 shadow-[0_20px_70px_rgba(0,0,0,0.95)]">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
           <div>
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
-              <div>
-                <div className="font-mono-doc text-[10px] tracking-[0.22em] text-zinc-500">
-                  {DIFFICULTY_CONFIGS[hud.difficulty].label} • {formatTime(hud.stats.elapsedSeconds)}
-                </div>
-                <h2 className="font-display text-2xl sm:text-3xl tracking-[0.16em] text-zinc-100">
-                  DIJEDA
-                </h2>
-              </div>
-              <button
-                onClick={onToggleMute}
-                className="border border-zinc-700 px-2.5 py-2 text-zinc-300 hover:border-zinc-400 hover:text-white active:scale-95 transition cursor-pointer"
-              >
-                {hud.muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4" />}
-              </button>
+            <div className="font-mono-doc text-[10px] tracking-[0.25em] text-zinc-500">
+              {DIFFICULTY_CONFIGS[hud.difficulty].label} • {formatTime(hud.stats.elapsedSeconds)}
             </div>
+            <h2 className="font-display text-3xl tracking-[0.16em] text-zinc-100">
+              DIJEDA
+            </h2>
+          </div>
+          <button
+            onClick={onToggleMute}
+            className="border border-zinc-700 px-2.5 py-2 text-zinc-300 hover:border-zinc-400 hover:text-white transition cursor-pointer"
+          >
+            {hud.muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4" />}
+          </button>
+        </div>
 
-            {/* Action buttons */}
-            <div className="mt-3.5 sm:mt-5 space-y-2">
-              <button
-                onClick={onResume}
-                className="w-full bg-zinc-100 py-2 sm:py-2.5 font-display text-base sm:text-lg tracking-[0.18em] text-zinc-950 hover:bg-emerald-400 active:scale-[0.98] transition cursor-pointer"
-              >
-                LANJUTKAN
-              </button>
-              <button
-                onClick={onRestart}
-                className="w-full border border-zinc-700 bg-black/40 py-2 sm:py-2.5 font-display text-sm sm:text-base tracking-[0.16em] text-zinc-200 hover:border-zinc-400 hover:text-white active:scale-[0.98] transition cursor-pointer"
-              >
-                ULANGI (ACAK ITEM BARU)
-              </button>
-              <button
-                onClick={onTitle}
-                className="w-full border border-zinc-800 py-1.5 sm:py-2 font-mono-doc text-[11px] sm:text-xs tracking-[0.14em] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200 active:scale-[0.98] transition cursor-pointer"
-              >
-                KEMBALI KE MENU UTAMA
-              </button>
+        {/* Action buttons */}
+        <div className="mt-5 space-y-2.5">
+          <button
+            onClick={onResume}
+            className="w-full bg-zinc-100 py-2.5 font-display text-lg tracking-[0.18em] text-zinc-950 hover:bg-emerald-400 transition cursor-pointer"
+          >
+            LANJUTKAN
+          </button>
+          <button
+            onClick={onRestart}
+            className="w-full border border-zinc-700 bg-black/40 py-2.5 font-display text-base tracking-[0.16em] text-zinc-200 hover:border-zinc-400 hover:text-white transition cursor-pointer"
+          >
+            ULANGI (ACAK ITEM BARU)
+          </button>
+          <button
+            onClick={onTitle}
+            className="w-full border border-zinc-800 py-2 font-mono-doc text-xs tracking-[0.14em] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200 transition cursor-pointer"
+          >
+            KEMBALI KE MENU UTAMA
+          </button>
+        </div>
+
+        {/* Graphics Quality Switcher */}
+        <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-3.5">
+          <span className="font-mono-doc text-[10px] tracking-[0.2em] text-zinc-500 uppercase">
+            Kualitas Grafis
+          </span>
+          <div className="flex items-center gap-1.5">
+            {GRAPHICS_OPTIONS.map((opt) => {
+              const active = hud.graphicsQuality === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  onClick={() => onSelectGraphics(opt.id)}
+                  className={`font-mono-doc border px-2 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
+                    active
+                      ? 'border-sky-400/80 bg-sky-950/60 text-sky-100'
+                      : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* DEV Mode Controls — automatically hidden in production / main / APK builds */}
+        {import.meta.env.DEV && (
+          <div className="mt-3.5 border-t border-zinc-800 pt-3.5">
+            <div className="mb-2 font-mono-doc text-[10px] tracking-[0.2em] text-fuchsia-400/85 uppercase">
+              Mode Dev (Shortcut: F2 / F3 / F4 / F5 / F6)
             </div>
-
-            {/* Graphics Quality Switcher */}
-            <div className="mt-3.5 flex items-center justify-between border-t border-zinc-800 pt-3">
-              <span className="font-mono-doc text-[9.5px] sm:text-[10px] tracking-[0.18em] text-zinc-500 uppercase">
-                Grafis
-              </span>
-              <div className="flex items-center gap-1.5">
-                {GRAPHICS_OPTIONS.map((opt) => {
-                  const active = hud.graphicsQuality === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      onClick={() => onSelectGraphics(opt.id)}
-                      className={`font-mono-doc border px-2 py-1 text-[10px] tracking-[0.12em] transition cursor-pointer ${
-                        active
-                          ? 'border-sky-400/80 bg-sky-950/60 text-sky-100'
-                          : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                onClick={onToggleDevEnemy}
+                className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                  hud.devDisableEnemy
+                    ? 'border-fuchsia-400 bg-fuchsia-950/70 text-fuchsia-100'
+                    : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                }`}
+              >
+                MUSUH: {hud.devDisableEnemy ? 'MATI' : 'AKTIF'}
+              </button>
+              <button
+                onClick={onToggleDevFreezeEnemy}
+                className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                  hud.devFreezeEnemy
+                    ? 'border-amber-400 bg-amber-950/70 text-amber-100'
+                    : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                }`}
+              >
+                HANTU PREVIEW: {hud.devFreezeEnemy ? 'DIAM [F6]' : 'OFF'}
+              </button>
+              <button
+                onClick={onToggleDevFullbright}
+                className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                  hud.devFullbright
+                    ? 'border-yellow-400 bg-yellow-950/70 text-yellow-100'
+                    : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                }`}
+              >
+                TERANG MAX: {hud.devFullbright ? 'ON' : 'OFF'}
+              </button>
+              <button
+                onClick={onToggleDevUnlimitedStamina}
+                className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                  hud.devUnlimitedStamina
+                    ? 'border-cyan-400 bg-cyan-950/70 text-cyan-100'
+                    : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                }`}
+              >
+                LARI UNLIMITED: {hud.devUnlimitedStamina ? 'ON' : 'OFF'}
+              </button>
+              {onToggleDevGasValve && (
+                <button
+                  onClick={onToggleDevGasValve}
+                  className={`font-mono-doc border px-2.5 py-1 text-[10px] tracking-[0.1em] transition cursor-pointer ${
+                    hud.gasValveClosed
+                      ? 'border-lime-400 bg-lime-950/70 text-lime-100'
+                      : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                  }`}
+                >
+                  KATUP GAS L3: {hud.gasValveClosed ? 'TERTUTUP' : 'BOCOR'}
+                </button>
+              )}
+              <button
+                onClick={onDevUnlockAll}
+                className="font-mono-doc border border-emerald-700/70 bg-emerald-950/40 px-2.5 py-1 text-[10px] tracking-[0.1em] text-emerald-200 hover:border-emerald-400 hover:text-white transition cursor-pointer"
+              >
+                BUKA SEMUA PINTU & TANGGA
+              </button>
             </div>
           </div>
+        )}
 
-          {/* Right column: Controls (Touch on mobile, Keyboard on desktop) */}
-          <div className="mt-5 [@media(max-height:520px)]:mt-0 border-t [@media(max-height:520px)]:border-t-0 [@media(max-height:520px)]:border-l border-zinc-800 pt-4 [@media(max-height:520px)]:pt-0 [@media(max-height:520px)]:pl-5">
-            <div className="mb-2 font-mono-doc text-[10px] tracking-[0.22em] text-zinc-500 uppercase">
-              Kontrol &amp; Mekanik
-            </div>
-            {/* Desktop keyboard list */}
-            <div className="hidden [@media(pointer:fine)]:grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono-doc text-[11px] text-zinc-300">
-              <div><span className="text-emerald-400">WASD</span> — Bergerak</div>
-              <div><span className="text-emerald-400">SHIFT</span> — Lari (Berisik)</div>
-              <div><span className="text-emerald-400">C / CTRL</span> — Jongkok (Senyap)</div>
-              <div><span className="text-emerald-400">F</span> — Senter On/Off</div>
-              <div><span className="text-emerald-400">R</span> — Ganti Baterai</div>
-              <div><span className="text-emerald-400">E</span> — Ambil / Pintu / Loker</div>
-              <div><span className="text-emerald-400">G / RMB</span> — Lempar Botol</div>
-              <div><span className="text-emerald-400">SPASI</span> — Tahan Napas</div>
-              <div><span className="text-emerald-400">TAB / M</span> — Denah Evakuasi</div>
-              <div><span className="text-emerald-400">H</span> — Gunakan P3K</div>
-            </div>
-            {/* Android / Touch control guide */}
-            <div className="hidden [@media(pointer:coarse)]:grid grid-cols-1 gap-y-1.5 font-mono-doc text-[11px] text-zinc-300">
-              <div><span className="text-emerald-400">Joystick Kiri</span> — Jalan (dorong penuh untuk Lari)</div>
-              <div><span className="text-emerald-400">Geser Layar</span> — Putar kamera 360°</div>
-              <div><span className="text-emerald-400">Tombol Tangan</span> — Ambil item / Pintu / Loker</div>
-              <div><span className="text-emerald-400">Senter / Jongkok</span> — Hemat baterai &amp; jalan senyap</div>
-              <div><span className="text-emerald-400">Botol / Baterai / P3K</span> — Kelola perlengkapan</div>
-              <div><span className="text-emerald-400">Tahan Napas</span> — Tekan tahan saat sembunyi di loker</div>
-              <div><span className="text-emerald-400">Ikon Peta (Atas)</span> — Buka Denah Evakuasi</div>
-            </div>
+        {/* Crisp tactical control list */}
+        <div className="mt-6 border-t border-zinc-800 pt-4">
+          <div className="mb-2.5 font-mono-doc text-[10px] tracking-[0.22em] text-zinc-500 uppercase">
+            Kontrol & Mekanik
+          </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 font-mono-doc text-[11px] text-zinc-300">
+            <div><span className="text-emerald-400">WASD</span> — Bergerak</div>
+            <div><span className="text-emerald-400">SHIFT</span> — Lari (Berisik)</div>
+            <div><span className="text-emerald-400">C / CTRL</span> — Jongkok (Senyap)</div>
+            <div><span className="text-emerald-400">F</span> — Senter On/Off</div>
+            <div><span className="text-emerald-400">R</span> — Ganti Baterai</div>
+            <div><span className="text-emerald-400">E</span> — Ambil / Pintu / Loker</div>
+            <div><span className="text-emerald-400">G / RMB</span> — Lempar Botol</div>
+            <div><span className="text-emerald-400">SPASI</span> — Tahan Napas</div>
+            <div><span className="text-emerald-400">TAB / M</span> — Denah Evakuasi</div>
+            <div><span className="text-emerald-400">H</span> — Gunakan P3K</div>
           </div>
         </div>
       </div>
@@ -471,18 +824,18 @@ export const EndOverlay: React.FC<EndProps> = ({ hud, onRestart, onTitle }) => {
   const st = hud.stats;
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/84 backdrop-blur-sm safe-pad-all pointer-events-auto">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/84 backdrop-blur-sm p-4 pointer-events-auto">
       <div
-        className={`w-full max-w-lg [@media(max-height:520px)]:max-w-xl max-h-[92dvh] touch-scroll-y border p-6 sm:p-8 [@media(max-height:520px)]:p-4 shadow-[0_25px_90px_rgba(0,0,0,0.96)] ${
+        className={`w-full max-w-lg border p-7 sm:p-8 shadow-[0_25px_90px_rgba(0,0,0,0.96)] ${
           won
             ? 'border-emerald-500/50 bg-[#081210]/95'
             : 'border-red-700/60 bg-[#120708]/95'
         }`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-zinc-800 pb-3 [@media(max-height:520px)]:pb-2">
+        <div className="flex items-start justify-between gap-4 border-b border-zinc-800 pb-4">
           <div>
             <div
-              className={`inline-flex items-center gap-1.5 font-mono-doc text-[10px] sm:text-[10.5px] tracking-[0.24em] uppercase ${
+              className={`inline-flex items-center gap-1.5 font-mono-doc text-[10.5px] tracking-[0.26em] uppercase ${
                 won ? 'text-emerald-400' : 'text-red-400'
               }`}
             >
@@ -496,10 +849,10 @@ export const EndOverlay: React.FC<EndProps> = ({ hud, onRestart, onTitle }) => {
                 </>
               )}
             </div>
-            <h2 className="font-display mt-1 text-3xl sm:text-5xl [@media(max-height:520px)]:text-3xl font-bold tracking-[0.14em] text-zinc-100">
+            <h2 className="font-display mt-1 text-4xl sm:text-5xl font-bold tracking-[0.14em] text-zinc-100">
               {won ? 'KAU SELAMAT' : 'TERTANGKAP'}
             </h2>
-            <p className="mt-1 font-mono-doc text-[11px] sm:text-xs text-zinc-400">
+            <p className="mt-1.5 font-mono-doc text-xs text-zinc-400">
               {won
                 ? `Berhasil lolos dari Bangsal 09 (${DIFFICULTY_CONFIGS[hud.difficulty].label}).`
                 : st.causeOfDeath}
@@ -507,11 +860,11 @@ export const EndOverlay: React.FC<EndProps> = ({ hud, onRestart, onTitle }) => {
           </div>
 
           {won && (
-            <div className="flex h-14 w-14 sm:h-16 sm:w-16 shrink-0 flex-col items-center justify-center border-2 border-emerald-400/80 bg-emerald-950/60">
-              <span className="font-mono-doc text-[8.5px] tracking-widest text-emerald-300">
+            <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center border-2 border-emerald-400/80 bg-emerald-950/60">
+              <span className="font-mono-doc text-[9px] tracking-widest text-emerald-300">
                 NILAI
               </span>
-              <span className="font-display text-2xl sm:text-3xl font-bold leading-none text-emerald-200">
+              <span className="font-display text-3xl font-bold leading-none text-emerald-200">
                 {st.rating}
               </span>
             </div>
@@ -519,7 +872,7 @@ export const EndOverlay: React.FC<EndProps> = ({ hud, onRestart, onTitle }) => {
         </div>
 
         {/* Run statistics */}
-        <div className="mt-4 [@media(max-height:520px)]:mt-2.5 grid grid-cols-3 [@media(max-height:520px)]:grid-cols-6 gap-2 font-mono-doc">
+        <div className="mt-5 grid grid-cols-3 gap-2.5 font-mono-doc">
           <StatBox label="WAKTU" value={formatTime(st.elapsedSeconds)} />
           <StatBox label="SEKERING" value={`${st.fusesInstalled}/${hud.fusesTotal}`} />
           <StatBox label="ARSIP" value={`${st.notesFound}/${st.totalNotes}`} />
@@ -529,15 +882,15 @@ export const EndOverlay: React.FC<EndProps> = ({ hud, onRestart, onTitle }) => {
         </div>
 
         {!won && (
-          <div className="mt-3.5 [@media(max-height:520px)]:mt-2.5 border-l-2 border-amber-500/70 bg-black/35 px-3 py-1.5 sm:py-2 font-mono-doc text-[10.5px] sm:text-[11px] text-zinc-300">
-            Tips: Matikan senter saat mendekat, tutup pintu untuk memperlambat kejaran, atau lempar botol kaca untuk mengecoh Entitas 09.
+          <div className="mt-4 border-l-2 border-amber-500/70 bg-black/35 px-3 py-2 font-mono-doc text-[11px] text-zinc-300">
+            Tips: Matikan senter <strong className="text-amber-300">[F]</strong> saat mendekat, tutup pintu untuk memperlambat kejaran, atau lempar botol kaca <strong className="text-amber-300">[G]</strong> untuk mengecoh Entitas 09.
           </div>
         )}
 
-        <div className="mt-5 [@media(max-height:520px)]:mt-3 flex flex-row gap-2.5">
+        <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
           <button
             onClick={onRestart}
-            className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 sm:py-3 font-display text-base sm:text-lg tracking-[0.18em] active:scale-[0.98] transition cursor-pointer ${
+            className={`flex-1 inline-flex items-center justify-center gap-2 py-3 font-display text-lg tracking-[0.18em] transition cursor-pointer ${
               won
                 ? 'bg-emerald-400 text-zinc-950 hover:bg-emerald-300'
                 : 'bg-red-600 text-white hover:bg-red-500'
@@ -548,7 +901,7 @@ export const EndOverlay: React.FC<EndProps> = ({ hud, onRestart, onTitle }) => {
           </button>
           <button
             onClick={onTitle}
-            className="border border-zinc-700 px-4 sm:px-5 py-2.5 sm:py-3 font-mono-doc text-[11px] sm:text-xs tracking-[0.15em] text-zinc-300 hover:border-zinc-400 hover:text-white active:scale-[0.98] transition cursor-pointer"
+            className="border border-zinc-700 px-5 py-3 font-mono-doc text-xs tracking-[0.15em] text-zinc-300 hover:border-zinc-400 hover:text-white transition cursor-pointer"
           >
             MENU UTAMA
           </button>
@@ -559,8 +912,8 @@ export const EndOverlay: React.FC<EndProps> = ({ hud, onRestart, onTitle }) => {
 };
 
 const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="border border-zinc-800/90 bg-black/40 px-2 py-2 [@media(max-height:520px)]:py-1.5 text-center">
-    <div className="text-[8.5px] sm:text-[9.5px] tracking-[0.14em] text-zinc-500">{label}</div>
-    <div className="mt-0.5 text-sm sm:text-base font-semibold text-zinc-100">{value}</div>
+  <div className="border border-zinc-800/90 bg-black/40 px-3 py-2.5 text-center">
+    <div className="text-[9.5px] tracking-[0.16em] text-zinc-500">{label}</div>
+    <div className="mt-0.5 text-base font-semibold text-zinc-100">{value}</div>
   </div>
 );
